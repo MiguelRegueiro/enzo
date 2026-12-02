@@ -177,12 +177,22 @@ jobs:
         run: cargo test --locked
 
   linux:
-    name: Build portable Linux release asset
+    name: Build portable Linux release asset (${{ matrix.arch }})
     needs: validate
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     container:
       image: debian:12-slim
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      BUNDLE: enzo-${{ needs.validate.outputs.version }}-${{ matrix.arch }}-unknown-linux-gnu
     steps:
       - name: Install build dependencies
         shell: bash
@@ -235,19 +245,30 @@ jobs:
           packaging/portable/linux/build.sh
 
       - name: Package portable Linux release asset
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
           export PATH="${HOME}/.cargo/bin:${PATH}"
           packaging/portable/linux/package.sh "${VERSION}"
 
+      - name: Smoke-test packaged Linux binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf "${smoke_dir}"' EXIT
+          tar -xzf "dist/${BUNDLE}.tar.gz" -C "${smoke_dir}" "${BUNDLE}/enzo"
+          actual_version="$("${smoke_dir}/${BUNDLE}/enzo" --version)"
+          if [[ "${actual_version}" != "enzo ${VERSION}" ]]; then
+            printf 'Expected enzo %s, got %s\n' "${VERSION}" "${actual_version}" >&2
+            exit 1
+          fi
+
       - name: Upload portable Linux release asset
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: release-asset-linux
-          path: dist/*.tar.gz
+          name: release-asset-linux-${{ matrix.arch }}
+          path: dist/${{ env.BUNDLE }}.tar.gz
           if-no-files-found: error
 
   freebsd:
@@ -304,11 +325,12 @@ jobs:
           name: release-notes
           path: release-notes
 
-      - name: Download portable Linux release asset
+      - name: Download portable Linux release assets
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: release-asset-linux
+          pattern: release-asset-linux-*
           path: dist
+          merge-multiple: true
 
       - name: Download FreeBSD release asset
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
