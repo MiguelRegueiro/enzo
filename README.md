@@ -2,7 +2,7 @@
 
 Terminal video player with a graphical interface.
 
-![Enzo playback](assets/screenshots/enzo-night-sky-playback.png)
+![Enzo playback](assets/screenshots/enzo-meteor-playback.png)
 
 ## Features
 
