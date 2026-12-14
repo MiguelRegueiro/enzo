@@ -65,6 +65,7 @@ pub(crate) fn play(
         )?;
         carryover = result.carryover;
         options.accent_color = result.accent_color;
+        options.ui_scale = result.ui_scale;
         options.panel_opacity = result.panel_opacity;
         options.background_blur = result.background_blur;
         options.playback_controls_autohide = result.playback_controls_autohide;
@@ -168,6 +169,7 @@ fn play_current(
     };
     let mut options_menu = OptionsMenu::with_appearance(
         options.accent_color,
+        options.ui_scale,
         options.panel_opacity,
         options.background_blur,
         options.playback_controls_autohide,

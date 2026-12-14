@@ -1,6 +1,9 @@
 use std::time::{Duration, Instant};
 
-use crate::terminal::{ImageArea, terminal_pixel_size};
+use crate::{
+    config::DEFAULT_UI_SCALE,
+    terminal::{ImageArea, terminal_pixel_size},
+};
 
 const MAX_DECODE_WIDTH: u32 = 1920;
 const MAX_DECODE_HEIGHT: u32 = 1200;
@@ -37,6 +40,11 @@ pub(super) struct CanvasFrame {
 }
 
 impl CanvasFrame {
+    pub(super) fn ui_scale_percent(self, ui_scale: u8) -> u32 {
+        let normal = u32::from(DEFAULT_UI_SCALE);
+        (self.overlay_scale_percent * u32::from(ui_scale) + normal / 2) / normal
+    }
+
     pub(super) fn frame_len(self) -> usize {
         self.width as usize * self.height as usize * 3
     }

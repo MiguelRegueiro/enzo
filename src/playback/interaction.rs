@@ -389,8 +389,8 @@ impl<W: Write> InteractionContext<'_, W> {
         input_at: Instant,
     ) -> Result<Option<PlaybackOutcome>> {
         if self.ui.options.state.is_some() {
-            let context = self.overlay_hit_context();
             for mouse in mouse_events {
+                let context = self.overlay_hit_context();
                 let action = match mouse {
                     PlaybackMouse::ScrollUp => Some(crate::overlay::OptionsAction::Cycle(-1)),
                     PlaybackMouse::ScrollDown => Some(crate::overlay::OptionsAction::Cycle(1)),
@@ -1214,7 +1214,7 @@ impl<W: Write> InteractionContext<'_, W> {
             height: self.view.canvas.height,
             terminal_cols: self.view.canvas.area.cols,
             terminal_rows: self.view.canvas.area.rows,
-            scale_percent: self.view.canvas.overlay_scale_percent,
+            scale_percent: self.view.canvas.ui_scale_percent(self.ui.options.ui_scale),
             position: self.seeking.scrub_position.unwrap_or(self.engine.position),
             duration: self.source.duration,
             audio_available: self.audio.is_available(),

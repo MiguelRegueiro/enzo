@@ -30,6 +30,7 @@ fn explicit_config_path_is_loaded() {
             autoplay_next: false,
             accent_color: [0x10, 0x20, 0x30],
             custom_accent_color: None,
+            ui_scale: 100,
             panel_opacity: Config::default().panel_opacity,
             background_blur: Config::default().background_blur,
             playback_controls_autohide: Config::default().playback_controls_autohide,

@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use crate::{
     cli::OptionsInput,
     config::{
-        DEFAULT_ACCENT_COLOR, MAX_BACKGROUND_BLUR, parse_hex_color, save_accent_color,
-        save_background_blur, save_panel_opacity, save_playback_controls_autohide,
+        DEFAULT_ACCENT_COLOR, MAX_BACKGROUND_BLUR, MAX_UI_SCALE, MIN_UI_SCALE, parse_hex_color,
+        save_accent_color, save_background_blur, save_panel_opacity,
+        save_playback_controls_autohide, save_ui_scale,
     },
     overlay::{HexInputState, OptionsAction, OptionsMenuState, OptionsSetting, SecondsInputState},
 };
@@ -27,6 +28,7 @@ pub(super) struct OptionsMenu {
     pub(super) state: Option<OptionsMenuState>,
     pub(super) color: [u8; 3],
     pub(super) custom_color: Option<[u8; 3]>,
+    pub(super) ui_scale: u8,
     pub(super) panel_opacity: u8,
     pub(super) background_blur: u8,
     pub(super) playback_controls_autohide: u16,
@@ -41,6 +43,7 @@ impl OptionsMenu {
     pub(super) fn new(color: [u8; 3], path: Option<PathBuf>) -> Self {
         Self::with_appearance(
             color,
+            crate::config::DEFAULT_UI_SCALE,
             crate::config::DEFAULT_PANEL_OPACITY,
             crate::config::DEFAULT_BACKGROUND_BLUR,
             crate::config::DEFAULT_PLAYBACK_CONTROLS_AUTOHIDE,
@@ -51,6 +54,7 @@ impl OptionsMenu {
 
     pub(super) fn with_appearance(
         color: [u8; 3],
+        ui_scale: u8,
         panel_opacity: u8,
         background_blur: u8,
         playback_controls_autohide: u16,
@@ -67,6 +71,7 @@ impl OptionsMenu {
             path,
             selected,
             custom_color: (selected == CUSTOM).then_some(color),
+            ui_scale,
             panel_opacity,
             background_blur,
             playback_controls_autohide,
@@ -90,6 +95,7 @@ impl OptionsMenu {
                 .map_or("Custom", |(name, _)| name),
             color: self.color,
             selected_setting: self.selected_setting,
+            ui_scale: self.ui_scale,
             panel_opacity: self.panel_opacity,
             background_blur: self.background_blur,
             playback_controls_autohide: self.playback_controls_autohide,
@@ -152,7 +158,9 @@ impl OptionsMenu {
                         self.set_playback_controls_autohide(seconds);
                     }
                 }
-                OptionsSetting::PanelOpacity | OptionsSetting::BackgroundBlur => {}
+                OptionsSetting::PanelOpacity
+                | OptionsSetting::BackgroundBlur
+                | OptionsSetting::UiScale => {}
             }
             self.state = None;
             return None;
@@ -346,6 +354,7 @@ impl OptionsMenu {
             OptionsAction::AdjustBlur(direction) => self.adjust_blur(direction),
             OptionsAction::SetBlur(blur) => self.set_blur(blur),
             OptionsAction::CycleAutohide(direction) => self.cycle_autohide(direction),
+            OptionsAction::AdjustUiScale(direction) => self.adjust_ui_scale(direction),
             OptionsAction::SecondsCursor => {
                 self.selected_setting = OptionsSetting::PlaybackControlsAutohide;
                 if let Some(editor) = self
@@ -424,7 +433,30 @@ impl OptionsMenu {
             OptionsSetting::PanelOpacity => self.adjust_opacity(direction),
             OptionsSetting::BackgroundBlur => self.adjust_blur(direction),
             OptionsSetting::PlaybackControlsAutohide => self.cycle_autohide(direction),
+            OptionsSetting::UiScale => self.adjust_ui_scale(direction),
         }
+    }
+
+    fn adjust_ui_scale(&mut self, direction: i32) {
+        let scale = (i64::from(self.ui_scale) + i64::from(direction) * 10)
+            .clamp(i64::from(MIN_UI_SCALE), i64::from(MAX_UI_SCALE)) as u8;
+        self.selected_setting = OptionsSetting::UiScale;
+        if scale != self.ui_scale {
+            let result = self
+                .path
+                .as_deref()
+                .ok_or_else(|| anyhow::anyhow!("config directory is unavailable"))
+                .and_then(|path| save_ui_scale(path, scale));
+            if let Err(error) = result {
+                self.open();
+                if let Some(state) = self.state.as_mut() {
+                    state.error = Some(format!("Not saved: {error:#}"));
+                }
+                return;
+            }
+            self.ui_scale = scale;
+        }
+        self.open();
     }
 
     fn set_opacity(&mut self, opacity: u8) {

@@ -4,7 +4,7 @@ use crate::font::FontRenderer;
 
 use super::{
     acrylic::{AcrylicScratch, fill_acrylic_rounded_rect},
-    geometry::{fallback_text_scale, text_size},
+    geometry::{bitmap_scale_for_text_size, text_size},
     raster::{
         Circle, RoundedRect, fill_circle, fill_rounded_rect, fill_solid_rect, stroke_rounded_rect,
     },
@@ -21,6 +21,7 @@ pub(crate) struct OptionsMenuState {
     pub(crate) color: [u8; 3],
     pub(crate) editor: Option<HexInputState>,
     pub(crate) selected_setting: OptionsSetting,
+    pub(crate) ui_scale: u8,
     pub(crate) panel_opacity: u8,
     pub(crate) background_blur: u8,
     pub(crate) playback_controls_autohide: u16,
@@ -34,21 +35,24 @@ pub(crate) enum OptionsSetting {
     PanelOpacity,
     BackgroundBlur,
     PlaybackControlsAutohide,
+    UiScale,
 }
 
 impl OptionsSetting {
     pub(crate) fn navigate(self, direction: i32) -> Self {
-        const SETTINGS: [OptionsSetting; 4] = [
+        const SETTINGS: [OptionsSetting; 5] = [
             OptionsSetting::AccentColor,
             OptionsSetting::PanelOpacity,
             OptionsSetting::BackgroundBlur,
             OptionsSetting::PlaybackControlsAutohide,
+            OptionsSetting::UiScale,
         ];
         let index = match self {
             Self::AccentColor => 0,
             Self::PanelOpacity => 1,
             Self::BackgroundBlur => 2,
             Self::PlaybackControlsAutohide => 3,
+            Self::UiScale => 4,
         };
         SETTINGS[(index + direction).rem_euclid(SETTINGS.len() as i32) as usize]
     }
@@ -78,6 +82,7 @@ pub(crate) enum OptionsAction {
     AdjustBlur(i32),
     SetBlur(u8),
     CycleAutohide(i32),
+    AdjustUiScale(i32),
     SecondsCursor,
     Cursor(usize),
     Close,
@@ -95,18 +100,25 @@ const SELECTED_FIELD_STROKE_WIDTH: f64 = 1.5;
 
 impl OptionsGeometry {
     fn row(&self, index: u32) -> HitboxRect {
-        let top = self.panel.top + self.pad + index * self.pitch;
+        let bottom = self
+            .panel
+            .bottom
+            .saturating_sub(self.pad)
+            .max(self.panel.top);
+        let top = (self.panel.top + self.pad + index * self.pitch).min(bottom);
         HitboxRect {
             left: self.panel.left + self.pad,
             right: self.panel.right.saturating_sub(self.pad),
             top,
-            bottom: (top + self.pitch).min(self.panel.bottom.saturating_sub(self.pad)),
+            bottom: (top + self.pitch).min(bottom),
         }
     }
 
     fn arrow(&self, row_index: u32, direction: i32) -> HitboxRect {
         let row = self.row(row_index);
-        let size = (self.text_height + self.pad).min(row.right.saturating_sub(row.left) / 3);
+        let size = (self.text_height + self.pad)
+            .min(row.right.saturating_sub(row.left) / 3)
+            .min(row.bottom.saturating_sub(row.top));
         let top = row.top + row.bottom.saturating_sub(row.top).saturating_sub(size) / 2;
         let bottom = top + size;
         if direction < 0 {
@@ -167,12 +179,15 @@ impl OptionsGeometry {
             OptionsSetting::PanelOpacity => 3,
             OptionsSetting::BackgroundBlur => 5,
             OptionsSetting::PlaybackControlsAutohide => 7,
+            OptionsSetting::UiScale => 9,
         };
         let control_index = selected_row + 1;
         let control = self.row(control_index);
         let compact = matches!(
             setting,
-            OptionsSetting::AccentColor | OptionsSetting::PlaybackControlsAutohide
+            OptionsSetting::AccentColor
+                | OptionsSetting::PlaybackControlsAutohide
+                | OptionsSetting::UiScale
         );
         let arrow = self.arrow(control_index, -1);
         HitboxRect {
@@ -200,19 +215,28 @@ fn geometry(
     state: &OptionsMenuState,
     font: &mut Option<&mut FontRenderer>,
 ) -> OptionsGeometry {
-    let size = text_size(context.width, context.height, context.scale_percent);
-    let scale = fallback_text_scale(context.width, context.height, context.scale_percent);
-    if let Some(font) = font.as_deref_mut() {
-        font.set_pixel_size(size);
-    }
-    let text_height = font.as_ref().map_or(7 * scale, |font| font.line_height());
-    let pad = (size / 2).max(4);
-    let pitch = text_height.max(size) + pad * 2;
+    let rows = 11 + u32::from(state.error.is_some());
+    let available_height = context.height.saturating_sub(8);
+    let mut size = text_size(context.width, context.height, context.scale_percent);
+    let (scale, text_height, pad, pitch) = loop {
+        let scale = bitmap_scale_for_text_size(size);
+        let text_height = font
+            .as_deref_mut()
+            .and_then(|font| font.set_pixel_size(size).then(|| font.line_height()))
+            .unwrap_or(7 * scale);
+        let row_height = text_height.max(size);
+        let fitted_pad = available_height.saturating_sub(row_height * rows) / (rows * 2 + 2);
+        let pad = (size / 2).max(4).min(fitted_pad.max(2));
+        let pitch = row_height + pad * 2;
+        if pitch * rows + pad * 2 <= available_height || size == 1 {
+            break (scale, text_height, pad, pitch);
+        }
+        size -= 1;
+    };
     let width = (size * 18 + pad * 2)
         .max(overlay_text_width(font, "Custom#ffffff", scale) + pitch * 2 + text_height + pad * 6)
         .min(context.width.saturating_sub(8));
-    let rows = 9 + u32::from(state.error.is_some());
-    let height = (pitch * rows + pad * 2).min(context.height.saturating_sub(8));
+    let height = (pitch * rows + pad * 2).min(available_height);
     let left = context.width.saturating_sub(width) / 2;
     let top = context.height.saturating_sub(height) / 2;
     OptionsGeometry {
@@ -266,6 +290,9 @@ pub(super) fn options_action(
         }
         if contains(geometry.arrow(8, direction), point) {
             return Some(OptionsAction::CycleAutohide(direction));
+        }
+        if contains(geometry.arrow(10, direction), point) {
+            return Some(OptionsAction::AdjustUiScale(direction));
         }
     }
     let blur_track = value_track(&geometry, 6);
@@ -369,6 +396,7 @@ pub(super) fn draw_options_menu(
         },
         |_| "Custom".to_owned(),
     );
+    let scale_value = format!("{}%", state.ui_scale);
     let mut rows = vec![
         "Options",
         &accent_label,
@@ -379,6 +407,8 @@ pub(super) fn draw_options_menu(
         "",
         autohide_label,
         &autohide_value,
+        "UI scale",
+        &scale_value,
     ];
     if let Some(error) = &state.error {
         rows.push(error);
@@ -390,78 +420,10 @@ pub(super) fn draw_options_menu(
         if row.bottom.saturating_sub(row.top) < geometry.text_height {
             continue;
         }
-        let y = row.top + (geometry.pitch - geometry.text_height) / 2;
+        let y = row.top + (row.bottom - row.top - geometry.text_height) / 2;
         let mut x = row.left + geometry.pad;
         let mut right = row.right.saturating_sub(geometry.pad);
-        if index == 2 {
-            for (direction, symbol) in [(-1, "<"), (1, ">")] {
-                let button = geometry.arrow(2, direction);
-                fill_rounded_rect(frame, width, height, rounded(button), TRACK_COLOR, 100);
-                let symbol_width = overlay_text_width(&mut font, symbol, geometry.scale);
-                let symbol_x = button.left
-                    + (button
-                        .right
-                        .saturating_sub(button.left)
-                        .saturating_sub(symbol_width))
-                        / 2;
-                draw_overlay_text(
-                    font.as_deref_mut(),
-                    frame,
-                    width,
-                    height,
-                    symbol_x,
-                    y,
-                    geometry.scale,
-                    symbol,
-                    TEXT_COLOR,
-                    248,
-                );
-            }
-            x = geometry.arrow(2, -1).right + geometry.pad;
-            right = geometry.arrow(2, 1).left.saturating_sub(geometry.pad);
-            let swatch = HitboxRect {
-                left: x,
-                right: (x + geometry.text_height).min(right),
-                top: y,
-                bottom: y + geometry.text_height,
-            };
-            let swatch_color = state.editor.as_ref().map_or(state.color, |editor| {
-                crate::config::parse_hex_color(&editor.text).unwrap_or([0, 0, 0])
-            });
-            fill_rounded_rect(frame, width, height, rounded(swatch), swatch_color, 255);
-            x += geometry.text_height + geometry.pad;
-        }
-        if index == 8 {
-            x = geometry.arrow(8, -1).right + geometry.pad * 2;
-            right = geometry.arrow(8, 1).left.saturating_sub(geometry.pad);
-        }
-        let fitted = fit_overlay_text(&mut font, text, geometry.scale, right.saturating_sub(x));
-        draw_overlay_text(
-            font.as_deref_mut(),
-            frame,
-            width,
-            height,
-            x,
-            y,
-            geometry.scale,
-            &fitted,
-            match index {
-                1 if state.selected_setting == OptionsSetting::AccentColor => state.color,
-                3 if state.selected_setting == OptionsSetting::PanelOpacity => state.color,
-                5 if state.selected_setting == OptionsSetting::BackgroundBlur => state.color,
-                7 if state.selected_setting == OptionsSetting::PlaybackControlsAutohide => {
-                    state.color
-                }
-                _ => TEXT_COLOR,
-            },
-            248,
-        );
-        if let Some((value, maximum)) = match index {
-            4 => Some((state.panel_opacity, 100)),
-            6 => Some((state.background_blur, 24)),
-            8 => Some((0, 1)),
-            _ => None,
-        } {
+        if matches!(index, 2 | 4 | 6 | 8 | 10) {
             for (direction, symbol) in [(-1, "<"), (1, ">")] {
                 let button = geometry.arrow(index as u32, direction);
                 fill_rounded_rect(frame, width, height, rounded(button), TRACK_COLOR, 100);
@@ -485,63 +447,113 @@ pub(super) fn draw_options_menu(
                     248,
                 );
             }
-            if index == 8 {
-                if let Some(editor) = &state.seconds_editor {
-                    let field = geometry.seconds_editor_rect(&mut font);
-                    fill_rounded_rect(frame, width, height, rounded(field), TRACK_COLOR, 60);
-                    if state.selected_setting == OptionsSetting::PlaybackControlsAutohide {
-                        stroke_rounded_rect(
-                            frame,
-                            width,
-                            height,
-                            rounded(field),
-                            SELECTED_FIELD_STROKE_WIDTH,
-                            state.color,
-                            220,
-                        );
-                    }
-                    let value = if editor.text.is_empty() {
-                        "1–9999s".to_owned()
-                    } else {
-                        format!("{}s", editor.text)
-                    };
-                    let text_left = field.left.saturating_add(geometry.pad);
-                    let fitted = fit_overlay_text(
-                        &mut font,
-                        &value,
-                        geometry.scale,
-                        field.right.saturating_sub(text_left),
-                    );
-                    draw_overlay_text(
-                        font.as_deref_mut(),
+        }
+        if index == 2 {
+            x = geometry.arrow(2, -1).right + geometry.pad;
+            right = geometry.arrow(2, 1).left.saturating_sub(geometry.pad);
+            let swatch = HitboxRect {
+                left: x,
+                right: (x + geometry.text_height).min(right),
+                top: y,
+                bottom: y + geometry.text_height,
+            };
+            let swatch_color = state.editor.as_ref().map_or(state.color, |editor| {
+                crate::config::parse_hex_color(&editor.text).unwrap_or([0, 0, 0])
+            });
+            fill_rounded_rect(frame, width, height, rounded(swatch), swatch_color, 255);
+            x += geometry.text_height + geometry.pad;
+        }
+        if matches!(index, 8 | 10) {
+            x = geometry.arrow(index as u32, -1).right + geometry.pad * 2;
+            right = geometry
+                .arrow(index as u32, 1)
+                .left
+                .saturating_sub(geometry.pad);
+        }
+        let fitted = fit_overlay_text(&mut font, text, geometry.scale, right.saturating_sub(x));
+        draw_overlay_text(
+            font.as_deref_mut(),
+            frame,
+            width,
+            height,
+            x,
+            y,
+            geometry.scale,
+            &fitted,
+            match index {
+                1 if state.selected_setting == OptionsSetting::AccentColor => state.color,
+                3 if state.selected_setting == OptionsSetting::PanelOpacity => state.color,
+                5 if state.selected_setting == OptionsSetting::BackgroundBlur => state.color,
+                7 if state.selected_setting == OptionsSetting::PlaybackControlsAutohide => {
+                    state.color
+                }
+                9 if state.selected_setting == OptionsSetting::UiScale => state.color,
+                _ => TEXT_COLOR,
+            },
+            248,
+        );
+        if index == 8 {
+            if let Some(editor) = &state.seconds_editor {
+                let field = geometry.seconds_editor_rect(&mut font);
+                fill_rounded_rect(frame, width, height, rounded(field), TRACK_COLOR, 60);
+                if state.selected_setting == OptionsSetting::PlaybackControlsAutohide {
+                    stroke_rounded_rect(
                         frame,
                         width,
                         height,
-                        text_left,
-                        y,
-                        geometry.scale,
-                        &fitted,
-                        TEXT_COLOR,
-                        if editor.text.is_empty() { 115 } else { 248 },
+                        rounded(field),
+                        SELECTED_FIELD_STROKE_WIDTH,
+                        state.color,
+                        220,
                     );
-                    let cursor_x =
-                        text_left + overlay_text_width(&mut font, &editor.text, geometry.scale);
-                    if editor.focused && cursor_x < field.right {
-                        fill_solid_rect(
-                            frame,
-                            width,
-                            height,
-                            cursor_x,
-                            y,
-                            1,
-                            geometry.text_height,
-                            TEXT_COLOR,
-                            255,
-                        );
-                    }
                 }
-                continue;
+                let value = if editor.text.is_empty() {
+                    "1–9999s".to_owned()
+                } else {
+                    format!("{}s", editor.text)
+                };
+                let text_left = field.left.saturating_add(geometry.pad);
+                let fitted = fit_overlay_text(
+                    &mut font,
+                    &value,
+                    geometry.scale,
+                    field.right.saturating_sub(text_left),
+                );
+                draw_overlay_text(
+                    font.as_deref_mut(),
+                    frame,
+                    width,
+                    height,
+                    text_left,
+                    y,
+                    geometry.scale,
+                    &fitted,
+                    TEXT_COLOR,
+                    if editor.text.is_empty() { 115 } else { 248 },
+                );
+                let cursor_x =
+                    text_left + overlay_text_width(&mut font, &editor.text, geometry.scale);
+                if editor.focused && cursor_x < field.right {
+                    fill_solid_rect(
+                        frame,
+                        width,
+                        height,
+                        cursor_x,
+                        y,
+                        1,
+                        geometry.text_height,
+                        TEXT_COLOR,
+                        255,
+                    );
+                }
             }
+            continue;
+        }
+        if let Some((value, maximum)) = match index {
+            4 => Some((state.panel_opacity, 100)),
+            6 => Some((state.background_blur, 24)),
+            _ => None,
+        } {
             let track = value_track(&geometry, index as u32);
             const SLIDER_HEIGHT: u32 = 5;
             let track_y = y + geometry.text_height.saturating_sub(SLIDER_HEIGHT) / 2;

@@ -18,6 +18,7 @@ fn state() -> OptionsMenuState {
         color: [68, 80, 239],
         editor: None,
         selected_setting: OptionsSetting::AccentColor,
+        ui_scale: 100,
         panel_opacity: 70,
         background_blur: 12,
         playback_controls_autohide: 2,
@@ -154,6 +155,30 @@ fn slider_knobs_stay_inside_the_track_endpoints() {
 }
 
 #[test]
+fn ui_scale_arrows_stay_clickable_in_a_short_terminal() {
+    let mut context = context(420, 240);
+    context.scale_percent = 250;
+    let mut state = state();
+    state.ui_scale = 200;
+    state.selected_setting = OptionsSetting::UiScale;
+    let geometry = geometry(context, &state, &mut None);
+    let row = geometry.row(10);
+    assert!(row.bottom - row.top >= geometry.text_height);
+    for direction in [-1, 1] {
+        let button = geometry.arrow(10, direction);
+        assert_eq!(
+            options_action(
+                context,
+                &state,
+                point(button.left + 1, button.top + 1),
+                None,
+            ),
+            Some(OptionsAction::AdjustUiScale(direction)),
+        );
+    }
+}
+
+#[test]
 fn panel_sizes_to_content_and_stays_bounded_on_small_canvases() {
     for (width, height) in [(1, 1), (120, 80), (320, 180), (1920, 1080)] {
         let context = context(width, height);
@@ -174,7 +199,7 @@ fn panel_sizes_to_content_and_stays_bounded_on_small_canvases() {
         if height >= 200 {
             assert_eq!(
                 geometry.panel.bottom - geometry.panel.top,
-                geometry.pitch * 9 + geometry.pad * 2
+                geometry.pitch * 11 + geometry.pad * 2
             );
         }
     }

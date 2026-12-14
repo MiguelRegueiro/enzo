@@ -29,6 +29,7 @@ pub(crate) struct PlaybackOptions {
     pub(crate) volume_max: u16,
     pub(crate) accent_color: [u8; 3],
     pub(crate) custom_accent_color: Option<[u8; 3]>,
+    pub(crate) ui_scale: u8,
     pub(crate) panel_opacity: u8,
     pub(crate) background_blur: u8,
     pub(crate) playback_controls_autohide: u16,

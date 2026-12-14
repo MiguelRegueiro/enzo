@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Native CoreAudio output on macOS, so PulseAudio is no longer required there.
+- Adjustable UI scale in playback Options, with a default of 100%.
 
 ### Changed
 

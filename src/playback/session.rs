@@ -79,6 +79,7 @@ pub(super) enum PlaybackOutcome {
 
 pub(super) struct PlaybackSessionResult {
     pub(super) accent_color: [u8; 3],
+    pub(super) ui_scale: u8,
     pub(super) panel_opacity: u8,
     pub(super) background_blur: u8,
     pub(super) playback_controls_autohide: u16,
@@ -203,12 +204,14 @@ impl<W: Write> PlaybackSession<'_, W> {
             }
         };
         let accent_color = session.ui.options.color;
+        let ui_scale = session.ui.options.ui_scale;
         let panel_opacity = session.ui.options.panel_opacity;
         let background_blur = session.ui.options.background_blur;
         let playback_controls_autohide = session.ui.options.playback_controls_autohide;
         let carryover = session.finish(&playback_outcome)?;
         Ok(PlaybackSessionResult {
             accent_color,
+            ui_scale,
             panel_opacity,
             background_blur,
             playback_controls_autohide,
@@ -521,6 +524,7 @@ impl<W: Write> PlaybackSession<'_, W> {
             self.subtitles.selected().is_some(),
             self.engine.position,
             &state,
+            self.ui.options.ui_scale,
         )?;
         Ok(())
     }

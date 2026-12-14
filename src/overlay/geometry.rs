@@ -6,8 +6,8 @@ use crate::font::FontRenderer;
 
 use super::{state::HitboxRect, text::bitmap_text_width, time_progress::time_column_width};
 
-const MIN_SCALE_PERCENT: u32 = 100;
-const MAX_SCALE_PERCENT: u32 = 125;
+const COMPACT_TEXT_SIZE: u32 = 12;
+const NORMAL_TEXT_SIZE: u32 = 18;
 
 #[derive(Clone, Copy)]
 pub(super) struct OverlayMetrics {
@@ -447,7 +447,7 @@ fn track_picker_width(metrics: OverlayMetrics, anchor_x: u32, label_width: u32) 
         .saturating_add(marker_size)
         .saturating_add(pad / 2)
         .saturating_add(label_width)
-        .max(scaled_normal_pixels(144, metrics.text_size))
+        .max(pixels_for_text(metrics.text_size, 144, 144))
         .max(metrics.control_size);
     desired.min(track_picker_max_width(metrics, anchor_x).max(1))
 }
@@ -541,78 +541,59 @@ fn terminal_row_at_or_after_y(metrics: OverlayMetrics, y: u32) -> u32 {
 
 pub(super) fn text_size(width: u32, video_height: u32, scale_percent: u32) -> u32 {
     let base = if width >= 420 && video_height >= 240 {
-        18
+        NORMAL_TEXT_SIZE
     } else {
-        12
+        COMPACT_TEXT_SIZE
     };
-    scaled_overlay_pixels(base, scale_percent)
+    ((base * scale_percent + 50) / 100).max(1)
 }
 
 pub(super) fn fallback_text_scale(width: u32, video_height: u32, scale_percent: u32) -> u32 {
-    (text_size(width, video_height, scale_percent) / 7).clamp(1, 4)
+    bitmap_scale_for_text_size(text_size(width, video_height, scale_percent))
 }
 
-fn scaled_overlay_pixels(value: u32, scale_percent: u32) -> u32 {
-    let scale_percent = scale_percent.clamp(MIN_SCALE_PERCENT, MAX_SCALE_PERCENT);
-    (value.saturating_mul(scale_percent).saturating_add(50) / 100).max(1)
+pub(super) fn bitmap_scale_for_text_size(text_size: u32) -> u32 {
+    (text_size / 7).clamp(1, 6)
 }
 
-fn scaled_normal_pixels(value: u32, text_size: u32) -> u32 {
-    if text_size >= 18 {
-        value.saturating_mul(text_size).saturating_add(9) / 18
-    } else {
-        value
+fn pixels_for_text(text_size: u32, compact: u32, normal: u32) -> u32 {
+    match text_size {
+        NORMAL_TEXT_SIZE.. => (normal * text_size + NORMAL_TEXT_SIZE / 2) / NORMAL_TEXT_SIZE,
+        COMPACT_TEXT_SIZE.. => compact,
+        _ => ((compact * text_size + COMPACT_TEXT_SIZE / 2) / COMPACT_TEXT_SIZE).max(1),
     }
 }
 
 fn bar_height_for_text(text_size: u32) -> u32 {
-    match text_size {
-        18.. => scaled_normal_pixels(6, text_size),
-        _ => 5,
-    }
+    pixels_for_text(text_size, 5, 6)
 }
 
 pub(super) fn vertical_padding_for_text(text_size: u32) -> u32 {
-    match text_size {
-        18.. => scaled_normal_pixels(11, text_size),
-        _ => 8,
-    }
+    pixels_for_text(text_size, 8, 11)
 }
 
 pub(super) fn horizontal_padding_for_text(text_size: u32) -> u32 {
-    match text_size {
-        18.. => scaled_normal_pixels(18, text_size),
-        _ => 12,
-    }
+    pixels_for_text(text_size, 12, 18)
 }
 
 fn control_size_for_text(text_size: u32, text_height: u32) -> u32 {
-    text_height.max(text_size).max(12)
+    text_height.max(text_size)
 }
 
 fn control_gap_for_text(text_size: u32) -> u32 {
-    match text_size {
-        18.. => scaled_normal_pixels(10, text_size),
-        _ => 8,
-    }
+    pixels_for_text(text_size, 8, 10)
 }
 
 fn track_picker_gap_for_text(text_size: u32) -> u32 {
-    match text_size {
-        18.. => scaled_normal_pixels(8, text_size),
-        _ => 6,
-    }
+    pixels_for_text(text_size, 6, 8)
 }
 
 fn outer_padding_for_text(text_size: u32) -> u32 {
-    match text_size {
-        18.. => scaled_normal_pixels(6, text_size),
-        _ => 4,
-    }
+    pixels_for_text(text_size, 4, 6)
 }
 
 pub(super) fn progress_handle_radius(bar_height: u32) -> u32 {
-    (bar_height * 7 / 5).clamp(6, 14)
+    (bar_height * 7 / 5).max(3)
 }
 
 pub(super) fn rounded_radius(width: u32, height: u32, wanted: u32) -> u32 {

@@ -132,6 +132,22 @@ fn overlay_high_density_scale_enlarges_controls() {
 }
 
 #[test]
+fn ui_scale_resizes_playback_controls_on_both_sides_of_default() {
+    let small = test_metrics_with_scale(1280, 720, 50);
+    let normal = test_metrics_with_scale(1280, 720, 100);
+    let large = test_metrics_with_scale(1280, 720, 200);
+
+    assert_eq!(
+        (small.text_size, normal.text_size, large.text_size),
+        (9, 18, 36)
+    );
+    assert!(small.control_size < normal.control_size);
+    assert!(normal.control_size < large.control_size);
+    assert!(small.panel_height < normal.panel_height);
+    assert!(normal.panel_height < large.panel_height);
+}
+
+#[test]
 fn top_message_gap_matches_bottom_overlay_gap() {
     let normal = test_metrics(1920, 1080);
     let high_density = test_metrics_with_scale(1920, 1200, 120);

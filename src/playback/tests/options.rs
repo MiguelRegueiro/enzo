@@ -68,7 +68,7 @@ fn background_blur_is_adjusted_and_saved_from_its_selected_row() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(-2));
+    menu.input(OptionsInput::Navigate(2));
     menu.input(OptionsInput::Cycle(1));
     assert_eq!(menu.background_blur, 14);
     assert_eq!(
@@ -81,6 +81,32 @@ fn background_blur_is_adjusted_and_saved_from_its_selected_row() {
             .background_blur,
         14
     );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn ui_scale_changes_in_both_directions_and_is_saved() {
+    let root = test_dir("ui-scale");
+    let path = root.join("config.toml");
+    let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
+    menu.open();
+    assert_eq!(menu.overlay_state().unwrap().ui_scale, 100);
+
+    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Cycle(-1));
+    assert_eq!(menu.overlay_state().unwrap().ui_scale, 90);
+
+    menu.action(OptionsAction::AdjustUiScale(1));
+    menu.action(OptionsAction::AdjustUiScale(1));
+    let state = menu.overlay_state().unwrap();
+    assert_eq!(state.selected_setting, OptionsSetting::UiScale);
+    assert_eq!(state.ui_scale, 110);
+    assert_eq!(Config::load(Some(&path)).unwrap().ui_scale, 110);
+
+    menu.input(OptionsInput::Cycle(100));
+    assert_eq!(Config::load(Some(&path)).unwrap().ui_scale, 200);
+    menu.input(OptionsInput::Cycle(-100));
+    assert_eq!(Config::load(Some(&path)).unwrap().ui_scale, 50);
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -141,7 +167,7 @@ fn normal_quit_and_close_save_valid_custom_color_drafts() {
 
 #[test]
 fn options_toggle_closes_from_every_setting() {
-    for steps in 0..4 {
+    for steps in 0..5 {
         let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, None);
         menu.open();
         menu.input(OptionsInput::Navigate(steps));
@@ -524,7 +550,7 @@ fn playback_controls_autohide_saves_presets_never_and_custom_seconds() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Navigate(3));
     assert_eq!(
         menu.selected_setting,
         OptionsSetting::PlaybackControlsAutohide
@@ -568,7 +594,7 @@ fn autohide_custom_editor_keeps_quit_shortcuts_available() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Navigate(3));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("17".into()));
     assert_eq!(
@@ -594,12 +620,12 @@ fn navigating_away_saves_a_valid_custom_autohide_draft() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Navigate(3));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("42".into()));
     menu.input(OptionsInput::Navigate(1));
 
-    assert_eq!(menu.selected_setting, OptionsSetting::AccentColor);
+    assert_eq!(menu.selected_setting, OptionsSetting::UiScale);
     assert_eq!(menu.playback_controls_autohide, 42);
     assert_eq!(
         Config::load(Some(&path))
@@ -616,7 +642,7 @@ fn remembered_custom_autohide_survives_presets_and_restart() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Navigate(3));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("42".into()));
     menu.input(OptionsInput::Confirm);
@@ -638,6 +664,7 @@ fn remembered_custom_autohide_survives_presets_and_restart() {
     assert_eq!(config.custom_playback_controls_autohide, Some(42));
     let restarted = OptionsMenu::with_appearance(
         DEFAULT_ACCENT_COLOR,
+        config.ui_scale,
         crate::config::DEFAULT_PANEL_OPACITY,
         crate::config::DEFAULT_BACKGROUND_BLUR,
         config.playback_controls_autohide,

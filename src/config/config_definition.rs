@@ -4,6 +4,9 @@ use serde::Deserialize;
 pub(crate) const MIN_VOLUME_MAX: u16 = 100;
 pub(crate) const MAX_VOLUME_MAX: u16 = 1000;
 pub(crate) const DEFAULT_ACCENT_COLOR: [u8; 3] = [239, 68, 68];
+pub(crate) const DEFAULT_UI_SCALE: u8 = 100;
+pub(crate) const MIN_UI_SCALE: u8 = 50;
+pub(crate) const MAX_UI_SCALE: u8 = 200;
 pub(crate) const DEFAULT_PANEL_OPACITY: u8 = 70;
 pub(crate) const DEFAULT_BACKGROUND_BLUR: u8 = 12;
 pub(crate) const MAX_BACKGROUND_BLUR: u8 = 24;
@@ -18,6 +21,7 @@ pub(crate) struct Config {
     pub(crate) autoplay_next: bool,
     pub(crate) accent_color: [u8; 3],
     pub(crate) custom_accent_color: Option<[u8; 3]>,
+    pub(crate) ui_scale: u8,
     pub(crate) panel_opacity: u8,
     pub(crate) background_blur: u8,
     /// Seconds; zero keeps playback controls visible until another action closes them.
@@ -34,6 +38,7 @@ struct ConfigFile {
     autoplay_next: Option<bool>,
     accent_color: Option<String>,
     custom_accent_color: Option<String>,
+    ui_scale: Option<u8>,
     panel_opacity: Option<u8>,
     background_blur: Option<u8>,
     playback_controls_autohide: Option<u16>,
@@ -48,6 +53,7 @@ impl Default for Config {
             autoplay_next: true,
             accent_color: DEFAULT_ACCENT_COLOR,
             custom_accent_color: None,
+            ui_scale: DEFAULT_UI_SCALE,
             panel_opacity: DEFAULT_PANEL_OPACITY,
             background_blur: DEFAULT_BACKGROUND_BLUR,
             playback_controls_autohide: DEFAULT_PLAYBACK_CONTROLS_AUTOHIDE,
@@ -62,6 +68,10 @@ impl Config {
         let volume_max = parsed.volume_max.unwrap_or(DEFAULT_VOLUME_MAX);
         if !(MIN_VOLUME_MAX..=MAX_VOLUME_MAX).contains(&volume_max) {
             bail!("volume_max must be between {MIN_VOLUME_MAX} and {MAX_VOLUME_MAX}");
+        }
+        let ui_scale = parsed.ui_scale.unwrap_or(DEFAULT_UI_SCALE);
+        if !(MIN_UI_SCALE..=MAX_UI_SCALE).contains(&ui_scale) {
+            bail!("ui_scale must be between {MIN_UI_SCALE} and {MAX_UI_SCALE}");
         }
         let panel_opacity = parsed.panel_opacity.unwrap_or(DEFAULT_PANEL_OPACITY);
         if panel_opacity > 100 {
@@ -102,6 +112,7 @@ impl Config {
                 .as_deref()
                 .map(parse_hex_color)
                 .transpose()?,
+            ui_scale,
             panel_opacity,
             background_blur,
             playback_controls_autohide,

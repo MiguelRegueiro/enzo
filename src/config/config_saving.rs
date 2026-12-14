@@ -29,6 +29,10 @@ pub(crate) fn save_accent_color(
     })
 }
 
+pub(crate) fn save_ui_scale(path: &Path, scale: u8) -> Result<()> {
+    save_config(path, |document| set_u8(document, "ui_scale", scale))
+}
+
 pub(crate) fn save_panel_opacity(path: &Path, opacity: u8) -> Result<()> {
     save_config(path, |document| set_u8(document, "panel_opacity", opacity))
 }

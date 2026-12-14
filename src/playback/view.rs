@@ -4,6 +4,7 @@ use std::{
 };
 
 use crate::{
+    config::DEFAULT_UI_SCALE,
     font::FontSystem,
     overlay::{OverlayRenderContext, OverlayState, PlaybackOverlay},
     subtitle::{SubtitleLayout, SubtitleRenderer, SubtitleTrack},
@@ -95,6 +96,7 @@ impl<W: Write> PlaybackView<W> {
         subtitles_visible: bool,
         playback_position: Duration,
         overlay_state: &OverlayState,
+        ui_scale: u8,
     ) -> io::Result<()> {
         if self.frame.len() != self.target.frame_len() {
             return Err(io::Error::new(
@@ -129,7 +131,7 @@ impl<W: Write> PlaybackView<W> {
                 },
                 subtitle_track,
                 playback_position,
-                subtitle_bottom_reserve(self.canvas.height, overlay_state.visible),
+                subtitle_bottom_reserve(self.canvas.height, overlay_state.visible, ui_scale),
             );
         }
         self.overlay.render(
@@ -139,7 +141,7 @@ impl<W: Write> PlaybackView<W> {
                 height: self.canvas.height,
                 terminal_cols: self.canvas.area.cols,
                 terminal_rows: self.canvas.area.rows,
-                scale_percent: self.canvas.overlay_scale_percent,
+                scale_percent: self.canvas.ui_scale_percent(ui_scale),
             },
             overlay_state.clone(),
         );
@@ -221,9 +223,10 @@ pub(super) fn copy_video_into_canvas(
     }
 }
 
-fn subtitle_bottom_reserve(height: u32, overlay_visible: bool) -> u32 {
+fn subtitle_bottom_reserve(height: u32, overlay_visible: bool, ui_scale: u8) -> u32 {
     if overlay_visible {
-        (height / 7).clamp(28, 64)
+        (height / 7).clamp(28, 64) * u32::from(ui_scale.max(DEFAULT_UI_SCALE))
+            / u32::from(DEFAULT_UI_SCALE)
     } else {
         0
     }

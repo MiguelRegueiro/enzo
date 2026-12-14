@@ -59,6 +59,7 @@ fn config_values_supply_playback_defaults() {
             autoplay_next: false,
             accent_color: [1, 2, 3],
             custom_accent_color: Some([4, 5, 6]),
+            ui_scale: 120,
             panel_opacity: 60,
             background_blur: 12,
             playback_controls_autohide: 4,
@@ -71,6 +72,7 @@ fn config_values_supply_playback_defaults() {
     assert!(!options.autoplay_next);
     assert_eq!(options.accent_color, [1, 2, 3]);
     assert_eq!(options.custom_accent_color, Some([4, 5, 6]));
+    assert_eq!(options.ui_scale, 120);
     assert_eq!(options.custom_playback_controls_autohide, Some(17));
 }
 
@@ -88,6 +90,7 @@ fn command_line_values_override_config() {
             autoplay_next: false,
             accent_color: [1, 2, 3],
             custom_accent_color: None,
+            ui_scale: 120,
             panel_opacity: 60,
             background_blur: 12,
             playback_controls_autohide: 4,

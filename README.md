@@ -99,7 +99,7 @@ Use `enzo --config FILE` to load a custom path instead. Command-line options ove
 
 See [`examples/config.toml`](examples/config.toml) for every setting and its defaults.
 
-Press `o` during playback to open Options. Changes save to the active config file; custom accent colors and auto-hide durations are remembered.
+Press `o` during playback to open Options. Changes save to the active config file; custom accent colors and auto-hide durations are remembered. Select **UI scale** and use the left and right arrows to resize the playback interface from 50% to 200% in 10-point steps. The default is 100%.
 
 <details>
 <summary><strong>Controls</strong></summary>
