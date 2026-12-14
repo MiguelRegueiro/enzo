@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Native CoreAudio output on macOS, so PulseAudio is no longer required there.
 
+### Changed
+
+- Updated the desktop icon and project logo.
+
 ### Fixed
 
 - Continue playback without audio, showing `AUDIO UNAVAILABLE`, when no audio output can be opened (for example, no PulseAudio server) instead of stopping playback.
