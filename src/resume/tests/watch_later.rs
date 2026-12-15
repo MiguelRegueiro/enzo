@@ -1007,7 +1007,9 @@ fn test_dir(name: &str) -> TestDir {
 fn launcher_reads_resume_progress_and_hiding_preserves_it() {
     let temp = test_dir("launcher-progress");
     let store = ResumeStore::new(temp.join("watch_later"));
-    let path = temp.join("one.mkv");
+    let alias = temp.join("alias");
+    std::os::unix::fs::symlink(temp.canonicalize().unwrap(), &alias).unwrap();
+    let path = alias.join("one.mkv");
     fs::write(&path, b"video").unwrap();
     let identity = MediaIdentity::for_path(&path, Some(Duration::from_secs(90)), true);
     let name = record_name_for_path_key(&identity.path_key);
@@ -1035,7 +1037,9 @@ fn launcher_reads_resume_progress_and_hiding_preserves_it() {
 fn migration_preserves_existing_resume_position() {
     let temp = test_dir("launcher-migrate");
     let store = ResumeStore::new(temp.join("watch_later"));
-    let path = temp.join("example.mkv");
+    let alias = temp.join("alias");
+    std::os::unix::fs::symlink(temp.canonicalize().unwrap(), &alias).unwrap();
+    let path = alias.join("example.mkv");
     fs::write(&path, b"video").unwrap();
     let identity = MediaIdentity::for_path(&path, Some(Duration::from_secs(90)), true);
     let name = record_name_for_path_key(&identity.path_key);
@@ -1055,9 +1059,22 @@ fn migration_preserves_existing_resume_position() {
         ),
     )
     .unwrap();
+    let legacy_name = record_name_for_path_key(path.as_os_str().as_encoded_bytes());
+    let image = vec![42u8; super::history::WIDTH * super::history::HEIGHT * 3];
+    fs::write(
+        temp.join("recent").join(format!("{legacy_name}.rgb")),
+        &image,
+    )
+    .unwrap();
     super::history::migrate(&store).unwrap();
     assert!(!index.exists());
+    assert_eq!(
+        fs::read(store.record_path(&format!("{name}.rgb"))).unwrap(),
+        image
+    );
     let entries = super::history::recent(&store).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].path, path.canonicalize().unwrap());
     assert_eq!(entries[0].position, 25);
     assert_eq!(entries[0].timestamp, 1234);
 }

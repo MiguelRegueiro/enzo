@@ -1,6 +1,6 @@
 //! Recently watched is a view of resume records. Only RGB thumbnails are cached separately.
 use super::{
-    saved_media_identity::{MediaIdentity, system_time_millis},
+    saved_media_identity::{MediaIdentity, normalized_local_path, system_time_millis},
     saved_playback_state::{ResumePlaybackState, ResumeRecord, stable_hash_hex},
     storage::{Durability, ResumeStore},
 };
@@ -95,10 +95,14 @@ pub(super) fn migrate(store: &ResumeStore) -> io::Result<()> {
         return Ok(());
     }
     let old: Index = toml::from_str(&fs::read_to_string(&index)?).map_err(io::Error::other)?;
-    for e in old.entries {
+    for mut e in old.entries {
         if !e.path.is_absolute() {
             continue;
         }
+        // The legacy cache used the original spelling, while resume records
+        // use the resolved local path, including symlinked parent directories.
+        let cache = e.cache(&dir);
+        e.path = normalized_local_path(&e.path);
         let name = key(&e.path);
         let mut record = store.read_record(&name)?.unwrap_or_else(|| {
             let identity =
@@ -113,7 +117,6 @@ pub(super) fn migrate(store: &ResumeStore) -> io::Result<()> {
             record.played_ms = Some(e.timestamp.saturating_mul(1000));
             store.write_record(&name, &record, Durability::Final)?;
         }
-        let cache = e.cache(&dir);
         if cache.is_file() && !e.cache(&store.dir).exists() {
             let bytes = fs::read(&cache)?;
             if bytes.len() == WIDTH * HEIGHT * 3 {
@@ -134,8 +137,18 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
 }
 
 pub(super) fn hide(store: &ResumeStore, path: &Path) -> io::Result<()> {
-    let name = key(path);
-    if let Some(mut record) = store.read_record(&name)? {
+    // Prefer the exact entry shown by the launcher, even if its path has
+    // since become a symlink. Resolve aliases when no exact record exists.
+    let mut name = key(path);
+    let mut record = store.read_record(&name)?;
+    if record.is_none() {
+        let resolved = normalized_local_path(path);
+        if resolved != path {
+            name = key(&resolved);
+            record = store.read_record(&name)?;
+        }
+    }
+    if let Some(mut record) = record {
         if record.position.is_zero() {
             return store.remove_record(&name);
         }
