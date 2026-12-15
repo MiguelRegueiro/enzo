@@ -12,7 +12,7 @@ use anyhow::{Result, anyhow, bail};
 // after the payload so an overrun is reported before it reaches allocator
 // metadata.
 const FRAME_GUARD_BYTES: usize = 4 * 1024;
-const FRAME_GUARD_VALUE: u8 = 0xa5;
+pub(super) const FRAME_GUARD_VALUE: u8 = 0xa5;
 
 #[derive(Default)]
 pub(super) struct LatestFrame {

@@ -758,7 +758,15 @@ impl<W: Write> InteractionContext<'_, W> {
         let volume = self.engine.adjust_volume(steps);
         self.ui.status_message = Some(PlaybackUi::status(format!("VOLUME {volume}%"), input_at));
         self.ui.show_overlay(input_at);
-        self.view.dirty = self.view.have_frame;
+        if self.engine.paused {
+            self.view.dirty = self.view.have_frame;
+        } else if self.view.have_frame {
+            // Paint the indicator on the next video frame. Bound the wait
+            // even if decoding stalls or the wheel keeps sending events.
+            self.view
+                .volume_redraw_at
+                .get_or_insert(input_at + Duration::from_millis(45));
+        }
     }
 
     fn toggle_audio_picker(&mut self, input_at: Instant) {

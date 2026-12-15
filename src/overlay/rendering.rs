@@ -57,12 +57,7 @@ pub(super) fn render_overlay_rgb(
         );
         return;
     }
-    if !state.visible
-        && state.status_message.is_none()
-        && state.media_info.is_none()
-        && !state.help_visible
-        && !state.playlist.open
-    {
+    if !state.needs_compositing() {
         return;
     }
 
@@ -324,4 +319,15 @@ pub(super) fn render_overlay_rgb(
         TEXT_COLOR,
         238,
     );
+}
+
+impl OverlayState {
+    pub(crate) fn needs_compositing(&self) -> bool {
+        self.options.is_some()
+            || self.visible
+            || self.status_message.is_some()
+            || self.media_info.is_some()
+            || self.help_visible
+            || self.playlist.open
+    }
 }

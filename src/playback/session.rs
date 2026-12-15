@@ -433,12 +433,20 @@ impl<W: Write> PlaybackSession<'_, W> {
         }
     }
 
-    fn present_or_wait(&mut self) -> Result<bool> {
-        if self.view.dirty && self.view.have_frame {
+    // A fresh video frame also paints pending UI changes. Only redraw
+    // the previous frame when there is no replacement to present.
+    fn render_if_dirty(&mut self) -> Result<()> {
+        let volume_due = self
+            .view
+            .volume_redraw_at
+            .is_some_and(|at| self.engine.paused || Instant::now() >= at);
+        if (self.view.dirty || volume_due) && self.view.have_frame {
             self.render_current_frame()?;
-            self.view.output.flush()?;
         }
+        Ok(())
+    }
 
+    fn present_or_wait(&mut self) -> Result<bool> {
         if self.engine.paused {
             match self.engine.read_latest_frame(&mut self.view.frame)? {
                 FrameStatus::NewFrame { pts } => {
@@ -453,8 +461,11 @@ impl<W: Write> PlaybackSession<'_, W> {
                         self.seeking.keyboard_commit_at.is_some(),
                     );
                 }
-                FrameStatus::NoFrame => {}
-                FrameStatus::Ended => self.engine.video_ended = true,
+                FrameStatus::NoFrame => self.render_if_dirty()?,
+                FrameStatus::Ended => {
+                    self.engine.video_ended = true;
+                    self.render_if_dirty()?;
+                }
             }
             self.view.output.flush()?;
             thread::sleep(Duration::from_millis(15));
@@ -464,6 +475,7 @@ impl<W: Write> PlaybackSession<'_, W> {
 
         let now = Instant::now();
         if now < self.engine.next_frame_at {
+            self.render_if_dirty()?;
             self.view.output.flush()?;
             thread::sleep((self.engine.next_frame_at - now).min(Duration::from_millis(5)));
             self.resume.maybe_checkpoint(Instant::now());
@@ -488,6 +500,7 @@ impl<W: Write> PlaybackSession<'_, W> {
                 self.engine.advance_frame_clock();
             }
             FrameStatus::NoFrame => {
+                self.render_if_dirty()?;
                 self.view.output.flush()?;
                 thread::sleep(Duration::from_millis(6));
             }

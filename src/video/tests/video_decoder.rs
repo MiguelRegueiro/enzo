@@ -42,6 +42,34 @@ fn rapid_video_seeks_publish_only_the_latest_generation() {
     assert!(decoder.seek_frame(superseded).is_none());
     assert!(latest_pts >= Duration::from_millis(950));
     assert!(latest_pts < Duration::from_millis(1_100));
+
+    // The paused worker keeps this generation stable until released.
+    let mut display = Vec::with_capacity(frame_storage_len(64 * 36 * 3).unwrap());
+    display.resize(64 * 36 * 3, 0);
+    let recycled = display.as_ptr();
+    let expected = decoder
+        .shared
+        .latest_frame
+        .lock()
+        .unwrap()
+        .frame
+        .clone()
+        .unwrap();
+    assert_eq!(
+        decoder.read_latest_frame(&mut display).unwrap(),
+        FrameStatus::NewFrame { pts: latest_pts }
+    );
+    assert_eq!(display, &expected[..64 * 36 * 3]);
+    {
+        let state = decoder.shared.latest_frame.lock().unwrap();
+        let buffer = state.frame.as_ref().unwrap();
+        assert_eq!(buffer.as_ptr(), recycled);
+        validate_frame_guard(buffer, display.len()).unwrap();
+    }
+    assert_eq!(
+        decoder.read_latest_frame(&mut display).unwrap(),
+        FrameStatus::NoFrame
+    );
     decoder.stop().expect("video decoder should stop");
     let _ = std::fs::remove_file(media);
 }
