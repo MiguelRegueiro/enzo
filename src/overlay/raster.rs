@@ -29,6 +29,30 @@ pub(super) struct Triangle {
     pub(super) c: Point,
 }
 
+// Keep the antialiased boundary on the distance-field path. The central
+// strip is fully covered and can be blended as one contiguous RGB span.
+impl RoundedRect {
+    pub(super) fn solid_span(self, y: u32, start: u32, end: u32) -> std::ops::Range<u32> {
+        if f64::from(y) < self.y + 1.0 || f64::from(y) + 2.0 > self.y + self.height {
+            return start..start;
+        }
+        let inset = self.radius.max(0.0) + 1.0;
+        let left = ((self.x + inset).ceil() as u32).max(start).min(end);
+        let right = ((self.x + self.width - inset).floor() as u32).min(end);
+        left..right.max(left)
+    }
+}
+
+pub(super) fn tint_span(span: &mut [u8], color: [u8; 3], alpha: u8) {
+    let inverse = u16::from(255 - alpha);
+    let base = color.map(|c| u16::from(c) * u16::from(alpha) + 127);
+    for pixel in span.as_chunks_mut::<3>().0 {
+        for channel in 0..3 {
+            pixel[channel] = ((base[channel] + u16::from(pixel[channel]) * inverse) / 255) as u8;
+        }
+    }
+}
+
 pub(super) fn fill_rounded_rect(
     frame: &mut [u8],
     width: u32,
@@ -47,7 +71,11 @@ pub(super) fn fill_rounded_rect(
     let max_y = (rect.y + rect.height).ceil().min(f64::from(height)) as u32;
 
     for y in min_y..max_y {
-        for x in min_x..max_x {
+        let span = rect.solid_span(y, min_x, max_x);
+        let start = rgb_offset(width, span.start, y);
+        let end = rgb_offset(width, span.end, y);
+        tint_span(&mut frame[start..end], color, alpha);
+        for x in (min_x..span.start).chain(span.end..max_x) {
             let coverage = rounded_rect_coverage(f64::from(x) + 0.5, f64::from(y) + 0.5, rect);
             if coverage > 0.0 {
                 let offset = rgb_offset(width, x, y);

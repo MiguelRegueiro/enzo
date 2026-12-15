@@ -118,7 +118,7 @@ fn acrylic_workspace_reuses_capacity_without_changing_pixels() {
         &mut reused,
     );
     let capacities = (
-        reused.source.capacity(),
+        reused.prefix.capacity(),
         reused.horizontal.capacity(),
         reused.blurred.capacity(),
     );
@@ -145,7 +145,7 @@ fn acrylic_workspace_reuses_capacity_without_changing_pixels() {
     assert_eq!(actual, expected);
     assert_eq!(
         (
-            reused.source.capacity(),
+            reused.prefix.capacity(),
             reused.horizontal.capacity(),
             reused.blurred.capacity(),
         ),
@@ -176,6 +176,38 @@ fn rowwise_blur_matches_exact_column_averages() {
                 .map(|row| usize::from(input[row * stride + i % stride]))
                 .sum();
             assert_eq!(usize::from(pixel), total / (end - start));
+        }
+    }
+}
+
+#[test]
+fn horizontal_blur_matches_clipped_rgb_windows() {
+    let mut prefix = vec![];
+    for width in [101, 2, 1, 25, 49, 50, 7] {
+        let source: Vec<u8> = (0..width * 3).map(|i| (i * 197 + 31) as u8).collect();
+        prefix.resize(source.len() + 3, 0);
+        let mut out = vec![0; source.len()];
+        for radius in 0..=24 {
+            horizontal_box_blur_row(&source, &mut out, radius, &mut prefix);
+            for (i, &v) in out.iter().enumerate() {
+                let x = i / 3;
+                let start = x.saturating_sub(radius);
+                let end = (x + radius + 1).min(width);
+                let sum: usize = (start..end)
+                    .map(|j| usize::from(source[3 * j + i % 3]))
+                    .sum();
+                assert_eq!(usize::from(v), sum / (end - start));
+            }
+        }
+    }
+}
+
+#[test]
+fn blur_reciprocals_preserve_exact_integer_averages() {
+    for count in 1..=49 {
+        let scale = reciprocal(count);
+        for sum in 0..=255 * count {
+            assert_eq!((sum * scale) >> 24, sum / count);
         }
     }
 }
