@@ -121,9 +121,12 @@ impl<W: Write> PlaybackView<W> {
         let pixels = if full_canvas
             && self.target.width == self.canvas.width
             && self.target.height == self.canvas.height
-            && !(subtitles_visible && subtitle_track.is_some())
             && !overlay_state.needs_compositing()
-        {
+            && (!subtitles_visible
+                || subtitle_track.is_none_or(|track| {
+                    self.subtitle_renderer
+                        .can_skip_frame(track, playback_position)
+                })) {
             &self.frame
         } else {
             if !full_canvas {

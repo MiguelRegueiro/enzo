@@ -27,6 +27,7 @@ pub(crate) struct SubtitleCue {
 pub(crate) struct SubtitleTrack {
     pub(super) cues: Vec<SubtitleCue>,
     pub(super) text_timeline: Vec<SubtitleTextState>,
+    has_bitmaps: bool,
     language: Option<String>,
     label: String,
 }
@@ -58,6 +59,7 @@ impl SubtitleTrack {
     ) -> Self {
         let text_timeline = compile_text_timeline(&cues);
         Self {
+            has_bitmaps: cues.iter().any(|cue| cue.bitmap.is_some()),
             cues,
             text_timeline,
             language,
@@ -79,20 +81,32 @@ impl SubtitleTrack {
     }
 
     pub(super) fn active_lines(&self, position: Duration) -> Option<Vec<String>> {
+        self.active_text(position).map(|state| state.lines.clone())
+    }
+
+    pub(super) fn is_text_gap(&self, position: Duration) -> bool {
+        !self.has_bitmaps && self.active_text(position).is_none()
+    }
+
+    fn active_text(&self, position: Duration) -> Option<&SubtitleTextState> {
         let end = self
             .text_timeline
             .partition_point(|state| state.start <= position);
         let state = end
             .checked_sub(1)
             .and_then(|index| self.text_timeline.get(index))?;
-        (position < state.end).then(|| state.lines.clone())
+        (position < state.end).then_some(state)
     }
 
     pub(super) fn active_bitmaps(
         &self,
         position: Duration,
     ) -> impl Iterator<Item = &DecodedSubtitleBitmap> {
-        let end = self.cues.partition_point(|cue| cue.start <= position);
+        let end = if self.has_bitmaps {
+            self.cues.partition_point(|cue| cue.start <= position)
+        } else {
+            0
+        };
         self.cues[..end]
             .iter()
             .filter(move |cue| position < cue.end)

@@ -65,6 +65,7 @@ pub(super) fn run_video_decode_thread(
     let mut last_published_pts = None::<Duration>;
     let mut last_published_at = Instant::now();
     let mut consecutive_clock_drops = 0_u32;
+    let mut recovery_cost = Duration::ZERO;
 
     loop {
         if stop.load(Ordering::Relaxed) != 0 {
@@ -141,7 +142,7 @@ pub(super) fn run_video_decode_thread(
         }
 
         let drop_before = (!force_next_frame)
-            .then(|| stale_frame_drop_before(&master_clock))
+            .then(|| stale_frame_drop_before(&master_clock, recovery_cost))
             .flatten();
         let publish_late_frame = drop_before.is_some()
             && should_publish_late_frame(
@@ -154,6 +155,7 @@ pub(super) fn run_video_decode_thread(
         } else {
             drop_before.map(|pts| pts.as_secs_f64()).unwrap_or(f64::NAN)
         };
+        let decode_started = Instant::now();
         let pts = match native.next_frame(
             &mut buffer,
             drop_before_pts,
@@ -176,6 +178,10 @@ pub(super) fn run_video_decode_thread(
                 break;
             }
         };
+        let frame_cost = decode_started.elapsed();
+        if force_next_frame || publish_late_frame {
+            recovery_cost = Duration::ZERO;
+        }
         if let Err(error) = validate_frame_guard(&buffer, frame_len) {
             mark_error(&latest_frame, error.to_string());
             break;
@@ -234,8 +240,16 @@ pub(super) fn run_video_decode_thread(
 
                 if let Some(master_position) = master_clock_position(&master_clock) {
                     if pts_duration.saturating_add(VIDEO_CLOCK_DROP_LAG) < master_position {
+                        // A full decode missed the deadline. Skip stale frames
+                        // before scaling instead of repeatedly discarding RGB.
+                        recovery_cost = frame_cost;
                         drop_frame = true;
                         break;
+                    }
+                    if pts_duration >= master_position {
+                        recovery_cost = Duration::ZERO;
+                    } else if !recovery_cost.is_zero() {
+                        recovery_cost = frame_cost;
                     }
                     if pts_duration <= master_position.saturating_add(VIDEO_CLOCK_LEAD) {
                         break;
