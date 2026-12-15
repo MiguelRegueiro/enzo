@@ -42,6 +42,7 @@ pub(crate) fn play(
 ) -> Result<()> {
     let mut playlist = Playlist::from_opened_path(path);
     let mut carryover = PlaybackCarryover::new(options.volume_max);
+    let mut recover_paths = options.resume_enabled;
     let initial_path = playlist.current().to_path_buf();
     loop {
         let playlist_view = playlist.view();
@@ -63,6 +64,15 @@ pub(crate) fn play(
             &options,
             font_system,
         )?;
+        if recover_paths
+            && !matches!(
+                result.outcome,
+                super::session::PlaybackOutcome::QuitWithoutSaving
+            )
+        {
+            crate::resume::history::recover_playlist(playlist.paths());
+            recover_paths = false;
+        }
         carryover = result.carryover;
         options.accent_color = result.accent_color;
         options.ui_scale = result.ui_scale;
@@ -72,6 +82,7 @@ pub(crate) fn play(
         let change = match result.outcome {
             super::session::PlaybackOutcome::OpenFile(path) => {
                 playlist = Playlist::from_opened_path(path);
+                recover_paths = options.resume_enabled;
                 continue;
             }
             outcome => next_playlist_change(outcome, playlist_controls, options.autoplay_next),

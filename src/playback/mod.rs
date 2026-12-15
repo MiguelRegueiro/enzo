@@ -6,8 +6,10 @@
 
 mod carryover;
 mod engine;
+mod home;
 mod interaction;
 mod layout;
+pub(crate) use home::run as run_media_drop_launcher;
 mod metadata;
 mod options;
 mod pointer;

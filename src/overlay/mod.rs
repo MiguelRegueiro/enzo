@@ -5,6 +5,7 @@ mod buttons;
 mod click_targets;
 mod geometry;
 mod help_overlay;
+pub(crate) mod home;
 mod options_overlay;
 mod playback_overlay;
 mod playlist_overlay;

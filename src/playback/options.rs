@@ -137,7 +137,7 @@ impl OptionsMenu {
             self.state = None;
             return None;
         }
-        if matches!(input, OptionsInput::Character('o')) {
+        if matches!(input, OptionsInput::Character('S')) {
             match self.selected_setting {
                 OptionsSetting::AccentColor => {
                     if let Some(color) = state

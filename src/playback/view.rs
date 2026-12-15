@@ -9,8 +9,8 @@ use crate::{
     overlay::{OverlayRenderContext, OverlayState, PlaybackOverlay},
     subtitle::{SubtitleLayout, SubtitleRenderer, SubtitleTrack},
     terminal::{
-        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, clear_screen_and_images,
-        write_kitty_rgb_frame,
+        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, PixelFormat,
+        clear_screen_and_images, write_kitty_frame,
     },
 };
 
@@ -147,7 +147,8 @@ impl<W: Write> PlaybackView<W> {
         );
 
         let image_id = KITTY_IMAGE_IDS[(self.frame_serial as usize) % KITTY_IMAGE_IDS.len()];
-        write_kitty_rgb_frame(
+        write_kitty_frame(
+            PixelFormat::Rgb,
             &mut self.output,
             KittyFramePlacement {
                 image_id,

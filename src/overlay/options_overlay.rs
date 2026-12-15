@@ -398,7 +398,7 @@ pub(super) fn draw_options_menu(
     );
     let scale_value = format!("{}%", state.ui_scale);
     let mut rows = vec![
-        "Options",
+        "Settings",
         &accent_label,
         state.name,
         &opacity_label,

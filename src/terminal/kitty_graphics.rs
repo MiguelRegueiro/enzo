@@ -50,7 +50,14 @@ fn clear_images_sequence() -> &'static str {
     "\x1b_Ga=d,d=A,q=2\x1b\\"
 }
 
-pub(crate) fn write_kitty_rgb_frame(
+#[derive(Clone, Copy)]
+pub(crate) enum PixelFormat {
+    Rgb = 24,
+    Rgba = 32,
+}
+
+pub(crate) fn write_kitty_frame(
+    format: PixelFormat,
     out: &mut impl Write,
     placement: KittyFramePlacement,
     frame: &[u8],
@@ -60,12 +67,12 @@ pub(crate) fn write_kitty_rgb_frame(
     if shared_memory_preferred()
         && let Ok(mut shared_frame) = SharedMemoryFrame::create(frame)
     {
-        write_kitty_shared_memory_image(out, placement, shared_frame.name(), sequence)?;
+        write_kitty_shared_memory_image(format, out, placement, shared_frame.name(), sequence)?;
         shared_frame.relinquish();
         return Ok(());
     }
 
-    write_kitty_direct_image(out, placement, frame, sequence)
+    write_kitty_direct_image(format, out, placement, frame, sequence)
 }
 
 fn shared_memory_preferred() -> bool {
@@ -87,6 +94,7 @@ fn is_shared_memory_preferred(
 }
 
 fn write_kitty_direct_image(
+    format: PixelFormat,
     out: &mut impl Write,
     placement: KittyFramePlacement,
     frame: &[u8],
@@ -107,7 +115,8 @@ fn write_kitty_direct_image(
         if first {
             write!(
                 sequence,
-                "\x1b_Ga=T,q=2,f=24,s={},v={},i={},p={},c={},r={},C=1,z={},m={};",
+                "\x1b_Ga=T,q=2,f={},s={},v={},i={},p={},c={},r={},C=1,z={},m={};",
+                format as u8,
                 placement.width,
                 placement.height,
                 placement.image_id,
@@ -133,6 +142,7 @@ fn write_kitty_direct_image(
 }
 
 fn write_kitty_shared_memory_image(
+    format: PixelFormat,
     out: &mut impl Write,
     placement: KittyFramePlacement,
     shared_memory_name: &CStr,
@@ -142,7 +152,8 @@ fn write_kitty_shared_memory_image(
     write_kitty_cursor_position(sequence, placement)?;
     write!(
         sequence,
-        "\x1b_Ga=T,q=2,f=24,t=s,s={},v={},i={},p={},c={},r={},C=1,z={};",
+        "\x1b_Ga=T,q=2,f={},t=s,s={},v={},i={},p={},c={},r={},C=1,z={};",
+        format as u8,
         placement.width,
         placement.height,
         placement.image_id,

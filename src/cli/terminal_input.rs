@@ -22,6 +22,7 @@ pub(crate) enum PlaybackCommand {
     ToggleMediaInfo,
     ToggleHelp,
     ToggleOptions,
+    OpenFile,
     CloseTransientUi,
     ConfirmPicker,
     PlaylistPrevious,
@@ -58,7 +59,7 @@ pub(crate) enum OptionsInput {
     Paste(String),
 }
 
-fn options_input(key: &KeyEvent) -> Option<OptionsInput> {
+pub(crate) fn options_input(key: &KeyEvent) -> Option<OptionsInput> {
     if playback_command_for_event(key) == PlaybackCommand::CloseTransientUi {
         return Some(OptionsInput::Close);
     }
@@ -113,27 +114,6 @@ impl PlaybackMouse {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct DropInput {
-    pub(crate) command: DropCommand,
-    pub(crate) text: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum DropCommand {
-    None,
-    ChooseFile,
-    Quit,
-}
-
-fn drop_command_for_key(key: &KeyCode) -> DropCommand {
-    match key {
-        KeyCode::Enter => DropCommand::ChooseFile,
-        KeyCode::Char('q') => DropCommand::Quit,
-        _ => DropCommand::None,
-    }
-}
-
 fn seek_seconds_for_key(key: &KeyCode) -> Option<i32> {
     match key {
         KeyCode::Left => Some(-5),
@@ -173,7 +153,8 @@ fn playback_command_for_key(key: &KeyCode) -> PlaybackCommand {
         KeyCode::Char('i') => PlaybackCommand::ShowMediaInfo,
         KeyCode::Char('I') => PlaybackCommand::ToggleMediaInfo,
         KeyCode::Char('?') => PlaybackCommand::ToggleHelp,
-        KeyCode::Char('o') => PlaybackCommand::ToggleOptions,
+        KeyCode::Char('S') => PlaybackCommand::ToggleOptions,
+        KeyCode::Char('o') => PlaybackCommand::OpenFile,
         KeyCode::Esc => PlaybackCommand::CloseTransientUi,
         KeyCode::Enter => PlaybackCommand::ConfirmPicker,
         KeyCode::PageUp => PlaybackCommand::PlaylistPrevious,
@@ -224,7 +205,10 @@ pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
                     continue;
                 }
                 let command = playback_command_for_event(&key);
-                if command == PlaybackCommand::ToggleOptions {
+                if matches!(
+                    command,
+                    PlaybackCommand::ToggleOptions | PlaybackCommand::OpenFile
+                ) {
                     input.command = command;
                     break;
                 }
@@ -316,41 +300,6 @@ pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
     }
 
     Ok(input)
-}
-
-pub(crate) fn read_drop_events() -> Result<DropInput> {
-    let mut input = DropInput {
-        command: DropCommand::None,
-        text: None,
-    };
-
-    if !event::poll(Duration::from_millis(100)).context("failed to poll terminal input")? {
-        return Ok(input);
-    }
-
-    loop {
-        match event::read().context("failed to read terminal input")? {
-            Event::Key(key) => {
-                if key.kind != KeyEventKind::Press {
-                    // Ignore key releases/repeats in the launcher.
-                } else {
-                    let command = drop_command_for_key(&key.code);
-                    if command != DropCommand::None {
-                        input.command = command;
-                        return Ok(input);
-                    }
-                }
-            }
-            Event::Paste(text) => {
-                input.text = Some(text);
-            }
-            _ => {}
-        }
-
-        if !event::poll(Duration::from_millis(0)).context("failed to poll terminal input")? {
-            return Ok(input);
-        }
-    }
 }
 
 #[cfg(test)]

@@ -15,12 +15,19 @@ fn non_seek_keys_have_no_seek_duration() {
 }
 
 #[test]
-fn launcher_enter_chooses_a_file() {
+fn open_and_settings_have_distinct_keys() {
     assert_eq!(
-        drop_command_for_key(&KeyCode::Enter),
-        DropCommand::ChooseFile
+        playback_command_for_key(&KeyCode::Char('o')),
+        PlaybackCommand::OpenFile
     );
-    assert_eq!(drop_command_for_key(&KeyCode::Char('q')), DropCommand::Quit);
+    assert_eq!(
+        playback_command_for_key(&KeyCode::Char('S')),
+        PlaybackCommand::ToggleOptions
+    );
+    assert_eq!(
+        playback_command_for_key(&KeyCode::Char('s')),
+        PlaybackCommand::ToggleSubtitlePicker
+    );
 }
 
 #[test]

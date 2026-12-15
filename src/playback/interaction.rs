@@ -320,6 +320,7 @@ impl<W: Write> InteractionContext<'_, W> {
             }
             PlaybackCommand::ConfirmPicker => self.confirm_open_picker(input_at)?,
             PlaybackCommand::PlaylistFirst | PlaybackCommand::PlaylistLast => {}
+            PlaybackCommand::OpenFile => return self.choose_file(input_at),
             PlaybackCommand::None | PlaybackCommand::ToggleOptions => {}
         }
         Ok(None)

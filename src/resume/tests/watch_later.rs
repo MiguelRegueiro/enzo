@@ -758,6 +758,9 @@ fn rename_recovery_has_a_bounded_candidate_set_without_evicting_records() {
     let temp = test_dir("rename-scan-limit");
     let store = ResumeStore::new(temp.join("state"));
     let record = ResumeRecord {
+        path: None,
+        played_ms: None,
+        watched: false,
         media_len: None,
         media_modified_ms: None,
         media_dev: None,
@@ -998,4 +1001,90 @@ fn test_dir(name: &str) -> TestDir {
     ));
     fs::create_dir_all(&path).expect("test dir should be created");
     TestDir(path)
+}
+
+#[test]
+fn launcher_reads_resume_progress_and_hiding_preserves_it() {
+    let temp = test_dir("launcher-progress");
+    let store = ResumeStore::new(temp.join("watch_later"));
+    let path = temp.join("one.mkv");
+    fs::write(&path, b"video").unwrap();
+    let identity = MediaIdentity::for_path(&path, Some(Duration::from_secs(90)), true);
+    let name = record_name_for_path_key(&identity.path_key);
+    let mut record = ResumeRecord::from_state(&identity, playback_state(24));
+    record.played_ms = Some(1234000);
+    store
+        .write_record(&name, &record, Durability::Checkpoint)
+        .unwrap();
+    let entries = super::history::recent(&store).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].position, 24);
+    assert_eq!(entries[0].timestamp, 1234);
+    let copy = temp.join("copy.mkv");
+    fs::copy(&path, &copy).unwrap();
+    assert!(store.load(&copy, identity.duration).unwrap().1.is_none());
+    super::history::hide(&store, &path).unwrap();
+    assert!(super::history::recent(&store).unwrap().is_empty());
+    assert_eq!(
+        store.read_record(&name).unwrap().unwrap().position,
+        Duration::from_secs(24)
+    );
+}
+
+#[test]
+fn migration_preserves_existing_resume_position() {
+    let temp = test_dir("launcher-migrate");
+    let store = ResumeStore::new(temp.join("watch_later"));
+    let path = temp.join("example.mkv");
+    fs::write(&path, b"video").unwrap();
+    let identity = MediaIdentity::for_path(&path, Some(Duration::from_secs(90)), true);
+    let name = record_name_for_path_key(&identity.path_key);
+    let mut record = ResumeRecord::from_state(&identity, playback_state(25));
+    record.path = None;
+    record.played_ms = None;
+    store
+        .write_record(&name, &record, Durability::Checkpoint)
+        .unwrap();
+    fs::create_dir(temp.join("recent")).unwrap();
+    let index = temp.join("recent/index.toml");
+    fs::write(
+        &index,
+        format!(
+            "[[entries]]\npath = {:?}\nposition = 12\nwatched = false\ntimestamp = 1234\n",
+            path
+        ),
+    )
+    .unwrap();
+    super::history::migrate(&store).unwrap();
+    assert!(!index.exists());
+    let entries = super::history::recent(&store).unwrap();
+    assert_eq!(entries[0].position, 25);
+    assert_eq!(entries[0].timestamp, 1234);
+}
+
+#[test]
+fn direct_playback_bounds_thumbnail_cache_without_opening_launcher() {
+    let temp = test_dir("thumbnail-limit");
+    let store = ResumeStore::new(temp.join("watch_later"));
+    store.create_dir().unwrap();
+    let unrelated = store.dir.join("other.rgb");
+    fs::write(&unrelated, b"unrelated").unwrap();
+    for i in 0..=50 {
+        super::history::thumbnail(&store, &format!("{i:032x}"), &[10, 20, 30], 1, 1).unwrap();
+    }
+    let files = fs::read_dir(&store.dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p != &unrelated)
+        .collect::<Vec<_>>();
+    assert_eq!(files.len(), 50);
+    assert!(
+        files
+            .iter()
+            .all(|p| p.metadata().unwrap().len() == 108 * 1024)
+    );
+    assert!(store.record_path(&format!("{:032x}.rgb", 50)).exists());
+    store.clear_all().unwrap();
+    assert!(unrelated.exists());
+    assert_eq!(fs::read_dir(&store.dir).unwrap().count(), 1);
 }

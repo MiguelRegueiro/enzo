@@ -539,15 +539,24 @@ impl<W: Write> PlaybackSession<'_, W> {
             custom_accent_color: self.ui.options.custom_color,
             custom_playback_controls_autohide: self.ui.options.custom_playback_controls_autohide,
         };
-        let resume_result = if outcome.clears_resume() {
-            self.resume.clear()
-        } else if outcome.skips_resume_save() {
+        if outcome.skips_resume_save() {
             self.resume.finish_without_saving();
-            Ok(())
         } else {
-            self.resume.save_now()
-        };
-        resume_result.context("failed to persist playback state")?;
+            let target = self.view.target;
+            let frame = if self.view.have_frame {
+                self.view.frame.as_slice()
+            } else {
+                &[]
+            };
+            self.resume
+                .finish_video(
+                    outcome.clears_resume(),
+                    frame,
+                    target.width as usize,
+                    target.height as usize,
+                )
+                .context("failed to persist playback state")?;
+        }
         self.engine.stop()?;
         Ok(carryover)
     }

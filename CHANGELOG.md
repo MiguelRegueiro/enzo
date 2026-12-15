@@ -10,11 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Native CoreAudio output on macOS, so PulseAudio is no longer required there.
-- Adjustable UI scale in playback Options, with a default of 100%.
+- Adjustable UI scale in Settings, with a default of 100%.
+- A **Recently watched** launcher when you run `enzo` without a video. It shows up to 50 local videos with filenames, thumbnails, playback progress, and time since last watched. A scrollbar and position counter appear when the list overflows.
+- Added a `?` help overlay to Recently watched.
+- A thumbnail cache alongside resume records, limited to 50 raw 256×144 `.rgb` files at 108 KiB each (about 5.3 MiB max).
 
 ### Changed
 
 - Updated the desktop icon and project logo.
+- Renamed Options to Settings and moved its shortcut from `o` to `S`.
+- Reassigned `o` to open the XDG file chooser from the launcher or during playback.
+- Extended resume records with the local path, last-watched time, and completion status. Older records appear as Enzo matches files in folders you play. URLs stay out of Recently watched.
+- `--no-resume` also disables history and thumbnail caching. `--clear-resume` clears both along with saved playback state.
 
 ### Fixed
 

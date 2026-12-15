@@ -91,6 +91,8 @@ impl ResumeStore {
         for candidate in self.rename_candidates(&exact_name)? {
             if let Some(record) = self.read_record(&candidate.name)?
                 && record.matches(&identity, false)
+                // A copy is not a rename while the original is still present.
+                && record.path.as_ref().is_none_or(|path| matches!(path.try_exists(),Ok(false)))
             {
                 return Ok((
                     identity,
@@ -143,7 +145,27 @@ impl ResumeStore {
         Ok(ResumeRecord::parse(&text))
     }
 
+    pub(super) fn cache_thumbnail(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        // Serialize eviction and replacement across simultaneous players.
+        let lock = fs::File::open(&self.dir)?;
+        lock.lock()?;
+        let target = self.record_path(&format!("{name}.rgb"));
+        let mut cached = Vec::new();
+        for entry in fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            if entry.file_name().to_str().is_some_and(is_thumbnail) && entry.path() != target {
+                cached.push((entry.metadata()?.modified()?, entry.path()));
+            }
+        }
+        cached.sort_unstable_by_key(|(modified, _)| Reverse(*modified));
+        for (_, path) in cached.into_iter().skip(super::history::LIMIT - 1) {
+            remove_file_if_exists(&path)?;
+        }
+        write_atomic(&target, bytes, Durability::Checkpoint)
+    }
+
     pub(super) fn remove_record(&self, record_name: &str) -> io::Result<()> {
+        remove_file_if_exists(&self.record_path(&format!("{record_name}.rgb")))?;
         match fs::remove_file(self.record_path(record_name)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -158,7 +180,6 @@ impl ResumeStore {
         Ok(())
     }
 
-    #[cfg(test)]
     pub(super) fn record_files_newest_first(&self) -> io::Result<Vec<RecordFile>> {
         let entries = match fs::read_dir(&self.dir) {
             Ok(entries) => entries,
@@ -257,7 +278,9 @@ impl ResumeStore {
             let Some(name) = entry.file_name().to_str().map(str::to_string) else {
                 continue;
             };
-            if valid_record_name(&name) || is_temp_name(&name) || name == LEGACY_INDEX_FILE {
+            if is_thumbnail(&name) {
+                remove_file_if_exists(&entry.path())?;
+            } else if valid_record_name(&name) || is_temp_name(&name) || name == LEGACY_INDEX_FILE {
                 remove_file_if_exists(&entry.path())?;
                 removed += 1;
             }
@@ -296,7 +319,7 @@ impl ResumeStore {
 
 pub(super) struct RecordFile {
     pub(super) name: String,
-    modified: SystemTime,
+    pub(super) modified: SystemTime,
 }
 
 pub(super) struct LoadedRecord {
@@ -369,6 +392,10 @@ fn write_atomic(path: &Path, bytes: &[u8], durability: Durability) -> io::Result
     result
 }
 
+fn is_thumbnail(name: &str) -> bool {
+    name.strip_suffix(".rgb").is_some_and(valid_record_name)
+}
+
 fn valid_record_name(value: &str) -> bool {
     value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
@@ -377,7 +404,7 @@ fn is_temp_name(name: &str) -> bool {
     let Some((record_name, suffix)) = name.split_once(".tmp-") else {
         return false;
     };
-    if !valid_record_name(record_name) {
+    if !valid_record_name(record_name.strip_suffix(".rgb").unwrap_or(record_name)) {
         return false;
     }
     let mut parts = suffix.split('-');

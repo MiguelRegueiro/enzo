@@ -24,11 +24,11 @@ Options:
       --sub-file PATH            Load an external subtitle file
       --config PATH              Load configuration from a custom path
       --volume-max PERCENT       Set maximum volume (100-1000; default: 100)
-      --resume                   Enable resume data
-      --no-resume                Disable resume data
+      --resume                   Enable resume data and watch history
+      --no-resume                Disable resume data and watch history
       --autoplay-next            Play next video when playback ends
       --no-autoplay-next         Do not play next video when playback ends
-      --clear-resume             Remove saved playback state and exit
+      --clear-resume             Remove playback state, history and thumbnails
 ";
 
 pub(crate) const VERSION: &str = concat!("enzo ", env!("CARGO_PKG_VERSION"));

@@ -120,6 +120,9 @@ fn push_unique_path(paths: &mut Vec<PathBuf>, path: PathBuf) {
 
 #[derive(Clone, Debug)]
 pub(super) struct ResumeRecord {
+    pub(super) path: Option<PathBuf>,
+    pub(super) played_ms: Option<u64>,
+    pub(super) watched: bool,
     pub(super) media_len: Option<u64>,
     pub(super) media_modified_ms: Option<u64>,
     pub(super) media_dev: Option<u64>,
@@ -134,6 +137,11 @@ pub(super) struct ResumeRecord {
 impl ResumeRecord {
     pub(super) fn from_state(identity: &MediaIdentity, state: ResumePlaybackState) -> Self {
         Self {
+            path: identity.fingerprint_path.clone(),
+            played_ms: identity.fingerprint_path.as_ref().and_then(|_| {
+                super::saved_media_identity::system_time_millis(std::time::SystemTime::now())
+            }),
+            watched: false,
             media_len: identity.metadata.as_ref().map(|metadata| metadata.len),
             media_modified_ms: identity
                 .metadata
@@ -182,6 +190,11 @@ impl ResumeRecord {
     pub(super) fn to_text(&self) -> String {
         let mut fields = Vec::new();
         fields.push(("v", RECORD_FORMAT_VERSION.to_string()));
+        push_path_field(&mut fields, "path", self.path.as_deref());
+        push_u64_field(&mut fields, "played", self.played_ms);
+        if self.watched {
+            fields.push(("watched", "1".into()));
+        }
         push_u64_field(&mut fields, "len", self.media_len);
         push_u64_field(&mut fields, "mtime", self.media_modified_ms);
         push_u64_field(&mut fields, "dev", self.media_dev);
@@ -212,6 +225,9 @@ impl ResumeRecord {
         }
 
         Some(Self {
+            path: parse_path_field(&fields, "path").filter(|p| p.is_absolute()),
+            played_ms: parse_u64_field(&fields, "played"),
+            watched: parse_u32_field(&fields, "watched") == Some(1),
             media_len: parse_u64_field(&fields, "len"),
             media_modified_ms: parse_u64_field(&fields, "mtime"),
             media_dev: parse_u64_field(&fields, "dev"),

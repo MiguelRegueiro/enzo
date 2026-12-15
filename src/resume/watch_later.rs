@@ -67,7 +67,7 @@ impl ResumeTracker {
             .map(|loaded| {
                 (
                     Some(loaded.record_name),
-                    Some(RestoredPlayback {
+                    (!loaded.record.position.is_zero()).then_some(RestoredPlayback {
                         position: resume_position(loaded.record.position, duration),
                         audio: loaded.record.audio,
                         subtitle: loaded.record.subtitle,
@@ -147,14 +147,41 @@ impl ResumeTracker {
         Ok(())
     }
 
-    pub(crate) fn clear(&mut self) -> io::Result<()> {
-        let result = self
-            .store
-            .as_ref()
-            .map(|store| self.remove_saved_records(store, Durability::Final))
-            .unwrap_or(Ok(()));
-        self.finished = true;
-        result
+    pub(crate) fn finish_video(
+        &mut self,
+        completed: bool,
+        frame: &[u8],
+        width: usize,
+        height: usize,
+    ) -> io::Result<()> {
+        let Some(store) = self.store.clone() else {
+            return Ok(());
+        };
+        if !frame.is_empty() && self.identity.fingerprint_path.is_some() {
+            // A history-only record must never resume or restore old track selections.
+            if completed
+                || self.state.position < MINIMUM_RESUME_POSITION
+                || resume_position(self.state.position, self.identity.duration).is_none()
+            {
+                self.write_state(
+                    &store,
+                    ResumePlaybackState::new(),
+                    completed,
+                    Durability::Final,
+                )?;
+                self.finished = true;
+            } else {
+                self.save_now()?;
+            }
+            // Cache failures must not prevent a successful resume save.
+            let _ = super::history::thumbnail(&store, &self.record_name, frame, width, height);
+        } else if completed {
+            self.finished = true;
+            self.remove_saved_records(&store, Durability::Final)?;
+        } else {
+            self.save_now()?;
+        }
+        Ok(())
     }
 
     pub(crate) fn finish_without_saving(&mut self) {
@@ -184,8 +211,19 @@ impl ResumeTracker {
             self.last_saved_state = Some(self.state.clone());
             return Ok(());
         }
+        self.write_state(&store, self.state.clone(), false, durability)
+    }
+
+    fn write_state(
+        &mut self,
+        store: &ResumeStore,
+        state: ResumePlaybackState,
+        watched: bool,
+        durability: Durability,
+    ) -> io::Result<()> {
         self.identity.ensure_fingerprint();
-        let record = ResumeRecord::from_state(&self.identity, self.state.clone());
+        let mut record = ResumeRecord::from_state(&self.identity, state);
+        record.watched = watched;
         store.write_record(&self.record_name, &record, durability)?;
         if let Some(loaded_record_name) = self
             .loaded_record_name

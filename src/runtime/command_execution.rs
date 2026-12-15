@@ -3,11 +3,8 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 
 use crate::{
-    cli::{Options, run_media_drop_launcher},
-    font::FontSystem,
-    playback,
-    resume::ResumeTracker,
-    terminal::TerminalGuard,
+    cli::Options, font::FontSystem, playback, playback::run_media_drop_launcher,
+    resume::ResumeTracker, terminal::TerminalGuard,
 };
 
 use super::{
@@ -17,8 +14,9 @@ use super::{
 
 pub(super) fn execute(options: Options) -> Result<()> {
     if options.clear_resume {
+        crate::resume::history::clear_legacy()?;
         let removed = ResumeTracker::clear_all().context("failed to clear saved playback state")?;
-        println!("Cleared {removed} saved playback state file(s).");
+        println!("Cleared watch history, thumbnails and {removed} saved playback state file(s).");
         return Ok(());
     }
     install_shutdown_handlers().context("failed to install shutdown handlers")?;

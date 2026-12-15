@@ -32,6 +32,7 @@ fn kitty_direct_frame_sequence_transmits_rgb_at_requested_area() {
     let mut scratch = Vec::new();
 
     write_kitty_direct_image(
+        PixelFormat::Rgb,
         &mut out,
         KittyFramePlacement {
             image_id: 7,
@@ -73,7 +74,7 @@ fn kitty_direct_frame_sequence_chunks_large_frames() {
     let mut out = Vec::new();
     let mut scratch = Vec::new();
 
-    write_kitty_direct_image(&mut out, placement, &frame, &mut scratch)
+    write_kitty_direct_image(PixelFormat::Rgb, &mut out, placement, &frame, &mut scratch)
         .expect("kitty frame should encode");
 
     let text = String::from_utf8_lossy(&out);
@@ -105,8 +106,14 @@ fn kitty_shared_memory_sequence_transmits_only_the_object_name() {
     let mut out = Vec::new();
     let mut scratch = Vec::new();
 
-    write_kitty_shared_memory_image(&mut out, placement, shared_frame.name(), &mut scratch)
-        .expect("shared memory command should encode");
+    write_kitty_shared_memory_image(
+        PixelFormat::Rgb,
+        &mut out,
+        placement,
+        shared_frame.name(),
+        &mut scratch,
+    )
+    .expect("shared memory command should encode");
 
     let text = String::from_utf8_lossy(&out);
     let encoded_name = BASE64.encode(shared_frame.name().to_bytes());

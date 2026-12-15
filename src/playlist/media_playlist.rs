@@ -81,6 +81,10 @@ impl Playlist {
         }
     }
 
+    pub(crate) fn paths(&self) -> &[PathBuf] {
+        &self.entries
+    }
+
     pub(crate) fn current(&self) -> &Path {
         &self.entries[self.current]
     }

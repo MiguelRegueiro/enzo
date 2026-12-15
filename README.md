@@ -11,7 +11,7 @@ Terminal video player with a graphical interface.
 - **Audio** — synchronized playback with volume, mute, and track selection
 - **Subtitles** — external and embedded text or bitmap tracks with automatic sidecar detection
 - **Resume** — restores position and selected tracks for seekable media
-- **Input** — mouse and keyboard controls, plus a drop-target launcher
+- **Input** — mouse and keyboard controls, plus a recently watched launcher with thumbnails
 
 ## Requirements
 
@@ -82,9 +82,19 @@ Flags:
 - `--sub-file <path>` — load an external SRT, WebVTT, SSA, or ASS subtitle file
 - `--config <path>` — load configuration from a custom path
 - `--volume-max <percent>` — set the maximum volume from 100 to 1000 (default: 100)
-- `--resume`, `--no-resume` — enable or disable reading and writing resume data
+- `--resume`, `--no-resume` — enable or disable reading and writing resume data, history, and thumbnails
 - `--autoplay-next`, `--no-autoplay-next` — enable or disable playing the next video when playback ends
-- `--clear-resume` — remove saved resume data and exit
+- `--clear-resume` — remove saved resume data, history, and thumbnails and exit
+
+## Recently watched
+
+Run `enzo` without a video to see the last 50 local videos. Use ↑/↓ or `j`/`k` and Enter, click a row, or drop a file or URL. Press `?` for launcher shortcuts or `o` for the XDG desktop file chooser.
+
+The launcher uses your terminal background and configured panel opacity. When the list overflows, a scrollbar and position counter show where you are. Completed videos replay from the beginning. Press `Delete` to remove an entry and its thumbnail while keeping the file and resume position.
+
+Enzo saves the local path, last-watched time, and completion status in the existing resume record. Older records appear as Enzo matches files in folders you play. URLs stay out of the list.
+
+Enzo caches up to 50 thumbnails alongside resume records in `$XDG_STATE_HOME/enzo/watch_later/` (normally `~/.local/state/enzo/watch_later/`). Each 256×144 RGB thumbnail is a 108 KiB `.rgb` file, for about 5.3 MiB total. Use `--no-resume` to disable history and caching or `--clear-resume` to clear them along with resume data.
 
 ## Configuration
 
@@ -99,7 +109,7 @@ Use `enzo --config FILE` to load a custom path instead. Command-line options ove
 
 See [`examples/config.toml`](examples/config.toml) for every setting and its defaults.
 
-Press `o` during playback to open Options. Changes save to the active config file; custom accent colors and auto-hide durations are remembered. Select **UI scale** and use the left and right arrows to resize the playback interface from 50% to 200% in 10-point steps. The default is 100%.
+Press `S` to open Settings. Changes save to the active config file; custom accent colors and auto-hide durations are remembered. Select **UI scale** and use the left and right arrows to resize the playback interface from 50% to 200% in 10-point steps. The default is 100%.
 
 <details>
 <summary><strong>Controls</strong></summary>
@@ -113,7 +123,7 @@ Press `o` during playback to open Options. Changes save to the active config fil
 - `v` toggles subtitles
 - `i` shows media information; `I` pins or unpins it
 - `p` opens the playlist menu
-- `o` opens Options
+- `o` opens a file and `S` opens Settings
 - Page Up / Page Down play the previous/next video in the same folder
 - `?` toggles help; Esc closes open panels
 - Left/right arrows seek by 5 seconds

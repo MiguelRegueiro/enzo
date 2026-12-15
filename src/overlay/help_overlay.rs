@@ -79,7 +79,7 @@ const HELP_SECTIONS: &[HelpSection] = &[
                 action: "Playlist menu",
             },
             HelpRow {
-                key: "Enter",
+                key: "o",
                 action: "Choose file",
             },
             HelpRow {
@@ -163,8 +163,8 @@ const HELP_SECTIONS: &[HelpSection] = &[
                 action: "Toggle help",
             },
             HelpRow {
-                key: "o",
-                action: "Options menu",
+                key: "S",
+                action: "Settings",
             },
             HelpRow {
                 key: "Esc/Ctrl+C",
@@ -187,10 +187,85 @@ pub(super) fn draw_help_panel(
     palette: OverlayPalette,
     acrylic: &mut AcrylicScratch,
 ) {
-    let mut font = font;
     let geometry = help_geometry(width, height, text_size, text_height, fallback_scale);
     let columns = help_columns(geometry.column_count);
-    let max_offset = scroll_limit_for_columns(&columns, geometry);
+    draw_columns(
+        font,
+        frame,
+        width,
+        height,
+        fallback_scale,
+        scroll_offset,
+        palette,
+        acrylic,
+        geometry,
+        &columns,
+    );
+}
+
+const HOME_KEYS: &[(&str, &str)] = &[
+    ("o", "Open file"),
+    ("Up/Down  j/k", "Move selection"),
+    ("Enter", "Play or open"),
+    ("PgUp/Dn", "Move one page"),
+    ("Home / End", "First or last"),
+    ("Delete", "Remove from list"),
+    ("S", "Settings"),
+    ("? / Esc", "Close help"),
+    ("q", "Quit"),
+];
+
+pub(super) fn draw_home_help(
+    mut font: Option<&mut FontRenderer>,
+    frame: &mut [u8],
+    context: super::OverlayRenderContext,
+    offset: &mut usize,
+    palette: OverlayPalette,
+) {
+    let (w, h) = (context.width, context.height);
+    let size = text_size(w, h, context.scale_percent);
+    let scale = fallback_text_scale(w, h, context.scale_percent);
+    let line_height = font
+        .as_mut()
+        .and_then(|f| f.set_pixel_size(size).then(|| f.line_height()))
+        .unwrap_or(7 * scale);
+    let mut lines = vec![HelpLine::Section("Shortcuts")];
+    lines.extend(
+        HOME_KEYS
+            .iter()
+            .map(|&(key, action)| HelpLine::Row(HelpRow { key, action })),
+    );
+    let geometry = panel_geometry(w, h, size, line_height, scale, Some(lines.len()));
+    let columns = [lines];
+    *offset = (*offset).min(scroll_limit_for_columns(&columns, geometry));
+    draw_columns(
+        font,
+        frame,
+        w,
+        h,
+        scale,
+        *offset,
+        palette,
+        &mut Default::default(),
+        geometry,
+        &columns,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_columns(
+    mut font: Option<&mut FontRenderer>,
+    frame: &mut [u8],
+    width: u32,
+    height: u32,
+    fallback_scale: u32,
+    scroll_offset: usize,
+    palette: OverlayPalette,
+    acrylic: &mut AcrylicScratch,
+    geometry: HelpGeometry,
+    columns: &[Vec<HelpLine>],
+) {
+    let max_offset = scroll_limit_for_columns(columns, geometry);
     let scroll_offset = scroll_offset.min(max_offset);
 
     fill_acrylic_rounded_rect(
@@ -436,6 +511,17 @@ fn help_geometry(
     text_height: u32,
     fallback_scale: u32,
 ) -> HelpGeometry {
+    panel_geometry(width, height, text_size, text_height, fallback_scale, None)
+}
+
+fn panel_geometry(
+    width: u32,
+    height: u32,
+    text_size: u32,
+    text_height: u32,
+    fallback_scale: u32,
+    single_column_lines: Option<usize>,
+) -> HelpGeometry {
     let compact = text_size <= 12 || height < 260;
     let pad_x = if compact { 6 } else { 10 };
     let pad_y = if compact { 6 } else { (text_height / 2).max(8) };
@@ -451,7 +537,9 @@ fn help_geometry(
     } else {
         key_pad_x.saturating_mul(3) / 2
     };
-    let column_count = if max_panel_width >= MIN_THREE_COLUMN_PANEL_WIDTH {
+    let column_count = if single_column_lines.is_some() {
+        1
+    } else if max_panel_width >= MIN_THREE_COLUMN_PANEL_WIDTH {
         3
     } else if max_panel_width >= MIN_TWO_COLUMN_PANEL_WIDTH {
         2
@@ -461,7 +549,7 @@ fn help_geometry(
     let column_gap = if column_count > 1 { wide_column_gap } else { 0 };
     let key_height = text_height.saturating_add(key_pad_y.saturating_mul(2));
     let line_pitch = key_height.saturating_add(if compact { 2 } else { 4 });
-    let content_line_capacity = max_help_lines(column_count);
+    let content_line_capacity = single_column_lines.unwrap_or_else(|| max_help_lines(column_count));
     let natural_content_height = line_pitch.saturating_mul(content_line_capacity as u32);
     let natural_height = pad_y
         .saturating_mul(2)
@@ -488,8 +576,8 @@ fn help_geometry(
         2 => MIN_TWO_COLUMN_PANEL_WIDTH,
         _ => MIN_THREE_COLUMN_PANEL_WIDTH,
     };
-    let panel_width = natural_width
-        .max(preferred_width)
+    let panel_width = single_column_lines
+        .map_or_else(|| natural_width.max(preferred_width), |_| text_size * 18)
         .min(max_panel_width)
         .max(1);
     let inner_width = panel_width

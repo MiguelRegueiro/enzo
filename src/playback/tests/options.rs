@@ -146,7 +146,7 @@ fn normal_quit_and_close_save_valid_custom_color_drafts() {
     menu.open();
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("123abc".into()));
-    assert_eq!(menu.input(OptionsInput::Character('o')), None);
+    assert_eq!(menu.input(OptionsInput::Character('S')), None);
     assert_eq!(
         Config::load(Some(&path)).unwrap().accent_color,
         [0x12, 0x3a, 0xbc]
@@ -171,7 +171,7 @@ fn options_toggle_closes_from_every_setting() {
         let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, None);
         menu.open();
         menu.input(OptionsInput::Navigate(steps));
-        assert_eq!(menu.input(OptionsInput::Character('o')), None);
+        assert_eq!(menu.input(OptionsInput::Character('S')), None);
         assert!(
             menu.state.is_none(),
             "options remained open after {steps} moves"
