@@ -1,4 +1,4 @@
-<h1 align="left"><img src="assets/logo.png?v=2" width="64" alt="enzo logo" align="absmiddle" />&nbsp;enzo</h1>
+<h1 align="left"><img src="assets/logo.png?v=3" width="64" alt="enzo logo" align="absmiddle" />&nbsp;enzo</h1>
 
 Terminal video player with a graphical interface.
 
