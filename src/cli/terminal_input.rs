@@ -187,7 +187,9 @@ pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
     // Passive movement can keep the terminal queue continuously non-empty.
     // Bound each drain so input can never starve frame delivery or UI expiry.
     for _ in 0..INPUT_EVENTS_PER_TICK {
-        if !event::poll(Duration::from_millis(0)).context("failed to poll terminal input")? {
+        // The EOF-aware crossterm tty backend skips even buffered events
+        // for a zero timeout. Keep the input budget well below one millisecond.
+        if !event::poll(Duration::from_micros(20)).context("failed to poll terminal input")? {
             break;
         }
         match event::read().context("failed to read terminal input")? {

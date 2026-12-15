@@ -1,6 +1,6 @@
 use std::{
     io::{self, Write},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crate::{
@@ -29,6 +29,7 @@ pub(super) struct PlaybackView<W: Write> {
     pub(super) frame_serial: u32,
     pub(super) have_frame: bool,
     pub(super) dirty: bool,
+    pub(super) volume_redraw_at: Option<Instant>,
     pub(super) last_overlay_visible: bool,
     pub(super) last_status_visible: bool,
     pub(super) last_media_info_visible: bool,
@@ -62,6 +63,7 @@ impl<W: Write> PlaybackView<W> {
             frame_serial: 0,
             have_frame: false,
             dirty: false,
+            volume_redraw_at: None,
             last_overlay_visible: false,
             last_status_visible: false,
             last_media_info_visible: false,
@@ -74,6 +76,7 @@ impl<W: Write> PlaybackView<W> {
         self.previous_image_id = None;
         self.have_frame = false;
         self.dirty = false;
+        self.volume_redraw_at = None;
         self.last_overlay_visible = false;
         self.last_status_visible = false;
         self.last_media_info_visible = false;
@@ -111,41 +114,57 @@ impl<W: Write> PlaybackView<W> {
             ));
         }
 
-        self.composited_frame.fill(0);
-        copy_video_into_canvas(
-            &self.frame,
-            self.target,
-            &mut self.composited_frame,
-            self.canvas,
-        );
-        if subtitles_visible && let Some(subtitle_track) = subtitle_track {
-            self.subtitle_renderer.render(
+        let full_canvas = self.canvas.video_x == 0
+            && self.canvas.video_y == 0
+            && self.canvas.video_width == self.canvas.width
+            && self.canvas.video_height == self.canvas.height;
+        let pixels = if full_canvas
+            && self.target.width == self.canvas.width
+            && self.target.height == self.canvas.height
+            && !(subtitles_visible && subtitle_track.is_some())
+            && !overlay_state.needs_compositing()
+        {
+            &self.frame
+        } else {
+            if !full_canvas {
+                self.composited_frame.fill(0);
+            }
+            copy_video_into_canvas(
+                &self.frame,
+                self.target,
                 &mut self.composited_frame,
-                SubtitleLayout {
-                    canvas_width: self.canvas.width,
-                    canvas_height: self.canvas.height,
-                    video_x: self.canvas.video_x,
-                    video_y: self.canvas.video_y,
-                    video_width: self.canvas.video_width,
-                    video_height: self.canvas.video_height,
-                },
-                subtitle_track,
-                playback_position,
-                subtitle_bottom_reserve(self.canvas.height, overlay_state.visible, ui_scale),
+                self.canvas,
             );
-        }
-        self.overlay.render(
-            &mut self.composited_frame,
-            OverlayRenderContext {
-                width: self.canvas.width,
-                height: self.canvas.height,
-                terminal_cols: self.canvas.area.cols,
-                terminal_rows: self.canvas.area.rows,
-                scale_percent: self.canvas.ui_scale_percent(ui_scale),
-            },
-            overlay_state.clone(),
-        );
+            if subtitles_visible && let Some(subtitle_track) = subtitle_track {
+                self.subtitle_renderer.render(
+                    &mut self.composited_frame,
+                    SubtitleLayout {
+                        canvas_width: self.canvas.width,
+                        canvas_height: self.canvas.height,
+                        video_x: self.canvas.video_x,
+                        video_y: self.canvas.video_y,
+                        video_width: self.canvas.video_width,
+                        video_height: self.canvas.video_height,
+                    },
+                    subtitle_track,
+                    playback_position,
+                    subtitle_bottom_reserve(self.canvas.height, overlay_state.visible, ui_scale),
+                );
+            }
+            self.overlay.render(
+                &mut self.composited_frame,
+                OverlayRenderContext {
+                    width: self.canvas.width,
+                    height: self.canvas.height,
+                    terminal_cols: self.canvas.area.cols,
+                    terminal_rows: self.canvas.area.rows,
+                    scale_percent: self.canvas.ui_scale_percent(ui_scale),
+                },
+                overlay_state.clone(),
+            );
 
+            &self.composited_frame
+        };
         let image_id = KITTY_IMAGE_IDS[(self.frame_serial as usize) % KITTY_IMAGE_IDS.len()];
         write_kitty_frame(
             PixelFormat::Rgb,
@@ -159,7 +178,7 @@ impl<W: Write> PlaybackView<W> {
                 height: self.canvas.height,
                 area: self.canvas.area,
             },
-            &self.composited_frame,
+            pixels,
             &mut self.sequence,
         )?;
         self.previous_image_id = Some(image_id);
@@ -174,6 +193,7 @@ impl<W: Write> PlaybackView<W> {
             .is_some_and(|info| info.display_fps.is_some());
         self.last_help_visible = overlay_state.help_visible;
         self.dirty = false;
+        self.volume_redraw_at = None;
         Ok(())
     }
 }

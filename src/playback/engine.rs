@@ -164,7 +164,10 @@ impl PlaybackEngine {
         Ok(())
     }
 
-    pub(super) fn read_latest_frame(&mut self, frame: &mut [u8]) -> std::io::Result<FrameStatus> {
+    pub(super) fn read_latest_frame(
+        &mut self,
+        frame: &mut Vec<u8>,
+    ) -> std::io::Result<FrameStatus> {
         self.video.read_latest_frame(frame)
     }
 
@@ -173,7 +176,9 @@ impl PlaybackEngine {
 
         let now = Instant::now();
         if self.next_frame_at + self.frame_interval < now {
-            self.next_frame_at = now + self.frame_interval;
+            // The worker already gates publication on PTS. After a stall,
+            // check for a due frame immediately instead of adding a full interval.
+            self.next_frame_at = now;
         }
     }
 

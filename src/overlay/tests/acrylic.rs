@@ -152,3 +152,30 @@ fn acrylic_workspace_reuses_capacity_without_changing_pixels() {
         capacities
     );
 }
+
+#[test]
+fn rowwise_blur_matches_exact_column_averages() {
+    let mut sums = vec![];
+    for (width, height, radius) in [(17, 29, 4), (3, 1, 12), (1, 8, 0), (5, 6, 12)] {
+        let stride = width * 3;
+        let input: Vec<u8> = (0..stride * height).map(|i| (i * 73 + 17) as u8).collect();
+        let mut actual = vec![0; input.len()];
+        vertical_box_blur_rgb(
+            &input,
+            &mut actual,
+            width as u32,
+            height as u32,
+            radius as u32,
+            &mut sums,
+        );
+        for (i, &pixel) in actual.iter().enumerate() {
+            let y = i / stride;
+            let start = y.saturating_sub(radius);
+            let end = (y + radius + 1).min(height);
+            let total: usize = (start..end)
+                .map(|row| usize::from(input[row * stride + i % stride]))
+                .sum();
+            assert_eq!(usize::from(pixel), total / (end - start));
+        }
+    }
+}

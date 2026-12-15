@@ -12,6 +12,7 @@ pub(super) struct AcrylicScratch {
     source: Vec<u8>,
     horizontal: Vec<u8>,
     blurred: Vec<u8>,
+    column_sums: Vec<u32>,
 }
 #[allow(clippy::too_many_arguments)]
 pub(super) fn fill_acrylic_rounded_rect(
@@ -88,6 +89,7 @@ fn blur_rounded_rect_impl(
         source,
         horizontal,
         blurred,
+        column_sums,
     } = scratch;
     source.resize(sample_len, 0);
     horizontal.resize(sample_len, 0);
@@ -101,10 +103,33 @@ fn blur_rounded_rect_impl(
     }
 
     horizontal_box_blur_rgb(source, horizontal, sample_width, sample_height, radius);
-    vertical_box_blur_rgb(horizontal, blurred, sample_width, sample_height, radius);
+    vertical_box_blur_rgb(
+        horizontal,
+        blurred,
+        sample_width,
+        sample_height,
+        radius,
+        column_sums,
+    );
 
+    // In the middle strip every pixel is fully covered. Keep the
+    // antialiased path for the corners and fractional panel edges.
+    let inset = rect.radius.max(0.0) + 1.0;
+    let left = (rect.x + inset).ceil() as u32;
+    let right = (rect.x + rect.width - inset).floor() as u32;
     for y in min_y..max_y {
+        let interior_row =
+            f64::from(y) >= rect.y + 1.0 && f64::from(y) + 2.0 <= rect.y + rect.height;
         for x in min_x..max_x {
+            if interior_row && x >= left && x < right {
+                let src = rgb_offset(sample_width, x - sample_left, y - sample_top);
+                let dst = rgb_offset(width, x, y);
+                frame[dst..dst + 3].copy_from_slice(&blurred[src..src + 3]);
+                if let Some((color, alpha)) = tint {
+                    blend_pixel(frame, dst, color, alpha);
+                }
+                continue;
+            }
             let coverage = rounded_rect_coverage(f64::from(x) + 0.5, f64::from(y) + 0.5, rect);
             if coverage <= 0.0 {
                 continue;
@@ -179,44 +204,45 @@ fn horizontal_box_blur_rgb(source: &[u8], target: &mut [u8], width: u32, height:
     }
 }
 
-fn vertical_box_blur_rgb(source: &[u8], target: &mut [u8], width: u32, height: u32, radius: u32) {
-    let width = width as usize;
+// Maintain one running sum per channel and column. Scanning contiguous
+// rows avoids striding through the entire panel for each pixel column.
+fn vertical_box_blur_rgb(
+    source: &[u8],
+    target: &mut [u8],
+    width: u32,
+    height: u32,
+    radius: u32,
+    sums: &mut Vec<u32>,
+) {
+    let stride = width as usize * 3;
     let height = height as usize;
     let radius = radius as usize;
-    if width == 0 || height == 0 {
-        return;
-    }
-
-    for x in 0..width {
-        let mut top = 0_usize;
-        let mut bottom = 0_usize;
-        let mut sum = [0_u32; 3];
-
-        for y in 0..height {
-            let wanted_top = y.saturating_sub(radius);
-            let wanted_bottom = (y + radius).min(height - 1);
-
-            while bottom <= wanted_bottom {
-                let offset = (bottom * width + x) * 3;
-                sum[0] += u32::from(source[offset]);
-                sum[1] += u32::from(source[offset + 1]);
-                sum[2] += u32::from(source[offset + 2]);
-                bottom += 1;
+    sums.resize(stride, 0);
+    sums.fill(0);
+    let mut bottom = 0;
+    for y in 0..height {
+        while bottom < (y + radius + 1).min(height) {
+            let start = bottom * stride;
+            for (sum, &value) in sums.iter_mut().zip(&source[start..start + stride]) {
+                *sum += u32::from(value);
             }
-
-            while top < wanted_top {
-                let offset = (top * width + x) * 3;
-                sum[0] -= u32::from(source[offset]);
-                sum[1] -= u32::from(source[offset + 1]);
-                sum[2] -= u32::from(source[offset + 2]);
-                top += 1;
+            bottom += 1;
+        }
+        let top = y.saturating_sub(radius);
+        if top > 0 {
+            for (sum, &value) in sums
+                .iter_mut()
+                .zip(&source[(top - 1) * stride..top * stride])
+            {
+                *sum -= u32::from(value);
             }
-
-            let count = (bottom - top) as u32;
-            let target_offset = (y * width + x) * 3;
-            target[target_offset] = (sum[0] / count) as u8;
-            target[target_offset + 1] = (sum[1] / count) as u8;
-            target[target_offset + 2] = (sum[2] / count) as u8;
+        }
+        let count = (bottom - top) as u32;
+        for (out, &sum) in target[y * stride..(y + 1) * stride]
+            .iter_mut()
+            .zip(sums.iter())
+        {
+            *out = (sum / count) as u8;
         }
     }
 }

@@ -73,14 +73,14 @@ impl VideoDecoder {
         })
     }
 
-    pub(crate) fn read_latest_frame(&mut self, frame: &mut [u8]) -> io::Result<FrameStatus> {
+    pub(crate) fn read_latest_frame(&mut self, frame: &mut Vec<u8>) -> io::Result<FrameStatus> {
         let mut state = self
             .shared
             .latest_frame
             .lock()
             .map_err(|_| io::Error::other("video frame state is poisoned"))?;
         if state.serial != self.delivered_serial && state.ready {
-            let Some(latest_frame) = state.frame.as_ref() else {
+            let Some(latest_frame) = state.frame.as_mut() else {
                 return Err(io::Error::new(
                     ErrorKind::InvalidData,
                     "video frame buffer is unavailable",
@@ -97,7 +97,14 @@ impl VideoDecoder {
                 ));
             }
             validate_frame_guard(latest_frame, frame.len()).map_err(io::Error::other)?;
-            frame.copy_from_slice(&latest_frame[..frame.len()]);
+            // Reuse the previous display buffer for decoding, including the native guard.
+            let payload = frame.len();
+            frame.resize(
+                latest_frame.len(),
+                super::video_frame_store::FRAME_GUARD_VALUE,
+            );
+            std::mem::swap(frame, latest_frame);
+            frame.truncate(payload);
             self.delivered_serial = state.serial;
             let pts = state.pts;
             drop(state);
