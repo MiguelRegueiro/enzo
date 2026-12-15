@@ -66,6 +66,7 @@ Ready before display
     };
     let mut frame = vec![20_u8; (width * height * 3) as usize];
 
+    assert!(!renderer.can_skip_frame(&track, Duration::ZERO));
     for _ in 0..100 {
         renderer.render(&mut frame, layout, &track, Duration::ZERO, 0);
         if !renderer.ready_overlays.is_empty() {
@@ -75,10 +76,17 @@ Ready before display
     }
     assert!(!renderer.ready_overlays.is_empty());
 
+    assert!(renderer.can_skip_frame(&track, Duration::ZERO));
+    assert!(!renderer.can_skip_frame(&track, Duration::from_secs(1)));
     frame.fill(20);
     renderer.render(&mut frame, layout, &track, Duration::from_secs(1), 0);
 
     assert!(frame.iter().any(|&value| value > 220));
+    let end = Duration::from_secs(2);
+    assert!(!renderer.can_skip_frame(&track, end));
+    renderer.render(&mut frame, layout, &track, end, 0);
+    assert!(renderer.can_skip_frame(&track, end));
+    assert!(!renderer.can_skip_frame(&track, Duration::from_millis(1500)));
 }
 
 #[test]

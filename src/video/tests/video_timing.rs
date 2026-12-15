@@ -30,7 +30,7 @@ fn stale_frame_drop_threshold_trails_audio_clock() {
     )))));
 
     assert_eq!(
-        stale_frame_drop_before(&master_clock),
+        stale_frame_drop_before(&master_clock, Duration::ZERO),
         Some(Duration::from_millis(425))
     );
 
@@ -38,7 +38,7 @@ fn stale_frame_drop_threshold_trails_audio_clock() {
         Duration::from_millis(50),
     )))));
 
-    assert_eq!(stale_frame_drop_before(&master_clock), None);
+    assert_eq!(stale_frame_drop_before(&master_clock, Duration::ZERO), None);
 }
 
 #[test]
@@ -60,4 +60,14 @@ fn clock_drop_policy_bounds_display_starvation() {
         now,
         now + CLOCK_DROP_STARVATION_LIMIT,
     ));
+}
+
+#[test]
+fn recovery_skips_work_that_would_finish_after_the_audio_deadline() {
+    let clock = Mutex::new(Some(Arc::new(AtomicI64::new(500_000))));
+    let ms = Duration::from_millis;
+    assert_eq!(stale_frame_drop_before(&clock, ms(40)), Some(ms(465)));
+    // A long stall must never advance the cutoff beyond the audio clock.
+    assert_eq!(stale_frame_drop_before(&clock, ms(300)), Some(ms(500)));
+    assert_eq!(stale_frame_drop_before(&Mutex::new(None), ms(40)), None);
 }

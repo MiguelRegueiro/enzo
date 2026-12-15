@@ -60,9 +60,12 @@ pub(super) fn master_clock_position(
 
 pub(super) fn stale_frame_drop_before(
     master_clock: &Mutex<Option<Arc<AtomicI64>>>,
+    frame_cost: Duration,
 ) -> Option<Duration> {
-    master_clock_position(master_clock)
-        .and_then(|position| position.checked_sub(VIDEO_CLOCK_DROP_LAG))
+    // The final deadline is checked after RGB conversion. While catching up,
+    // reserve time for that work before deciding which frames to convert.
+    let slack = VIDEO_CLOCK_DROP_LAG.saturating_sub(frame_cost);
+    master_clock_position(master_clock).and_then(|position| position.checked_sub(slack))
 }
 
 pub(super) fn should_publish_late_frame(

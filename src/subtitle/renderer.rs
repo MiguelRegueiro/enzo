@@ -119,6 +119,12 @@ impl SubtitleRenderer {
         Self::with_font_paths(Vec::new())
     }
 
+    pub(crate) fn can_skip_frame(&self, track: &SubtitleTrack, position: Duration) -> bool {
+        // Process the first frame and cue transitions normally so prefetch
+        // starts and the previous overlay is cleared before bypassing it.
+        self.prefetch_initialized && self.current_key.is_none() && track.is_text_gap(position)
+    }
+
     pub(crate) fn render(
         &mut self,
         frame: &mut [u8],
