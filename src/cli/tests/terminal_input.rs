@@ -176,3 +176,14 @@ fn options_navigation_maps_vertical_keys_to_settings() {
         Some(OptionsInput::Navigate(1))
     );
 }
+
+#[test]
+fn rapid_help_toggles_preserve_open_close_parity() {
+    use PlaybackCommand::{None, ToggleHelp};
+    let help = playback_command_for_key(&KeyCode::Char('?'));
+    let mut pending = None;
+    for expected in [ToggleHelp, None, ToggleHelp, None] {
+        pending = merge_command(pending, help);
+        assert_eq!(pending, expected);
+    }
+}

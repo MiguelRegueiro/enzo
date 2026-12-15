@@ -173,6 +173,16 @@ fn playback_command_for_event(key: &KeyEvent) -> PlaybackCommand {
     }
 }
 
+fn merge_command(pending: PlaybackCommand, next: PlaybackCommand) -> PlaybackCommand {
+    use PlaybackCommand::{None, ToggleHelp};
+    match (pending, next) {
+        (pending, None) => pending,
+        // A quick open and close can arrive in the same terminal read.
+        (ToggleHelp, ToggleHelp) => None,
+        (_, next) => next,
+    }
+}
+
 pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
     let mut input = PlaybackInput {
         command: PlaybackCommand::None,
@@ -221,9 +231,7 @@ pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
                     input.command = command;
                     return Ok(input);
                 }
-                if command != PlaybackCommand::None {
-                    input.command = command;
-                }
+                input.command = merge_command(input.command, command);
                 if let Some(seconds) = seek_seconds_for_key(&key.code) {
                     seek_seconds = seek_seconds.saturating_add(seconds);
                 }

@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Continue playback without audio, showing `AUDIO UNAVAILABLE`, when no audio output can be opened (for example, no PulseAudio server) instead of stopping playback.
 - Reduced frame copying and overlay rendering work during playback and volume adjustments.
 - Fixed a busy loop that could keep Enzo running after its terminal closed.
+- Reduced playback stutter while help is open and fixed rapid `?` presses leaving help open.
 
 ## [1.3.0] - 2026-10-09
 
