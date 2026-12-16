@@ -124,9 +124,6 @@ impl<W: Write> PlaybackView<W> {
                 })) {
             &self.frame
         } else {
-            if !full_canvas {
-                self.composited_frame.fill(0);
-            }
             copy_video_into_canvas(
                 &self.frame,
                 self.target,
@@ -212,13 +209,31 @@ pub(super) fn copy_video_into_canvas(
         .video_height
         .min(canvas.height.saturating_sub(canvas.video_y)) as usize;
     if video_width == 0 || video_height == 0 {
+        canvas_frame.fill(0);
         return;
+    }
+
+    // Only the bars can retain old overlays after the video is copied.
+    let stride = dst_width * 3;
+    let start = dst_y * stride;
+    let end = start + video_height * stride;
+    canvas_frame[..start].fill(0);
+    canvas_frame[end..].fill(0);
+    if video_width < dst_width {
+        for row in canvas_frame[start..end].chunks_exact_mut(stride) {
+            row[..dst_x * 3].fill(0);
+            row[(dst_x + video_width) * 3..].fill(0);
+        }
     }
 
     let src_width = target.width as usize;
     let src_height = target.height as usize;
     let src_row_bytes = src_width * 3;
     if video_width == src_width && video_height == src_height {
+        if video_width == dst_width {
+            canvas_frame[start..end].copy_from_slice(frame);
+            return;
+        }
         for row in 0..src_height {
             let src_start = row * src_row_bytes;
             let dst_start = ((dst_y + row) * dst_width + dst_x) * 3;

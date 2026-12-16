@@ -747,6 +747,9 @@ static const AVFrame *download_video_frame(
         return NULL;
     }
 
+    // Hardware transfers copy pixels but can leave the color metadata unset.
+    decoder->software_frame->colorspace = decoder->frame->colorspace;
+    decoder->software_frame->color_range = decoder->frame->color_range;
     return decoder->software_frame;
 }
 
@@ -791,6 +794,34 @@ static int copy_rgb0_video_frame(
     return 1;
 }
 
+static int configure_yuv_colors(struct SwsContext *sws, const AVFrame *frame) {
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(frame->format);
+    if (!desc || desc->nb_components < 3 || (desc->flags & AV_PIX_FMT_FLAG_RGB)) {
+        return 0;
+    }
+
+    int matrix = SWS_CS_DEFAULT;
+    switch (frame->colorspace) {
+        case AVCOL_SPC_BT709: matrix = SWS_CS_ITU709; break;
+        case AVCOL_SPC_FCC: matrix = SWS_CS_FCC; break;
+        case AVCOL_SPC_SMPTE240M: matrix = SWS_CS_SMPTE240M; break;
+        case AVCOL_SPC_BT2020_NCL: matrix = SWS_CS_BT2020; break;
+        default: break;
+    }
+    const int full = frame->color_range == AVCOL_RANGE_JPEG ||
+        (frame->color_range == AVCOL_RANGE_UNSPECIFIED && av_strstart(desc->name, "yuvj", NULL));
+    const int *coefficients = sws_getCoefficients(matrix);
+    int *src, *dst, src_range, dst_range, brightness, contrast, saturation;
+    // Keep the cached converter intact unless the input metadata changed.
+    if (sws_getColorspaceDetails(sws, &src, &src_range, &dst, &dst_range,
+                                 &brightness, &contrast, &saturation) >= 0 &&
+        src_range == full && memcmp(src, coefficients, 4 * sizeof(int)) == 0) {
+        return 0;
+    }
+    return sws_setColorspaceDetails(sws, coefficients, full, coefficients, 1,
+                                    0, 1 << 16, 1 << 16);
+}
+
 static int scale_video_frame(
     EnzoVideoDecoder *decoder,
     const AVFrame *frame,
@@ -828,6 +859,11 @@ static int scale_video_frame(
     );
     if (decoder->sws == NULL) {
         enzo_set_error(err, err_len, "failed to allocate video scaler");
+        return -1;
+    }
+
+    if (configure_yuv_colors(decoder->sws, frame) < 0) {
+        enzo_set_error(err, err_len, "failed to configure video color conversion");
         return -1;
     }
 

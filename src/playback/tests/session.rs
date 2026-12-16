@@ -506,7 +506,7 @@ fn copy_video_places_frame_inside_canvas() {
         1, 2, 3, 4, 5, 6, //
         7, 8, 9, 10, 11, 12,
     ];
-    let mut canvas_frame = vec![0_u8; canvas.frame_len()];
+    let mut canvas_frame = vec![255_u8; canvas.frame_len()];
 
     copy_video_into_canvas(&frame, target, &mut canvas_frame, canvas);
 
@@ -519,7 +519,12 @@ fn copy_video_places_frame_inside_canvas() {
         &canvas_frame[row_bytes * 2 + 3..row_bytes * 2 + 9],
         &[7, 8, 9, 10, 11, 12]
     );
-    assert_eq!(&canvas_frame[..3], &[0, 0, 0]);
+    for row in canvas_frame.chunks_exact(row_bytes) {
+        assert_eq!(&row[..3], &[0; 3]);
+        assert_eq!(&row[9..], &[0; 3]);
+    }
+    assert_eq!(&canvas_frame[..row_bytes], &[0; 12]);
+    assert_eq!(&canvas_frame[3 * row_bytes..], &[0; 12]);
 }
 
 #[test]
