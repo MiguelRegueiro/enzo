@@ -343,12 +343,6 @@ impl OptionsMenu {
         }
         match action {
             OptionsAction::Close => self.state = None,
-            OptionsAction::Cycle(direction)
-                if self.selected_setting == OptionsSetting::AccentColor =>
-            {
-                self.cycle(direction)
-            }
-            OptionsAction::Cycle(direction) => self.adjust_selected_setting(direction),
             OptionsAction::CycleAccent(direction) => {
                 self.selected_setting = OptionsSetting::AccentColor;
                 self.cycle(direction);

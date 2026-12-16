@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reassigned `o` to open the XDG file chooser from the launcher or during playback.
 - Extended resume records with the local path, last-watched time, and completion status. Older records appear as Enzo matches files in folders you play. URLs stay out of Recently watched.
 - `--no-resume` also disables history and thumbnail caching. `--clear-resume` clears both along with saved playback state.
+- The mouse wheel now moves the highlight between menu rows. In Settings, hold Shift while scrolling to adjust the highlighted value. Hovering over audio, subtitle, or playlist entries no longer moves the highlight.
 
 ### Fixed
 

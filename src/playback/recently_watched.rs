@@ -3,7 +3,7 @@ use super::{
     pointer::canvas_position,
 };
 use crate::{
-    cli::{OptionsInput, choose_file, options_input},
+    cli::{OptionsInput, choose_file, options_input, wheel_key},
     font::{FontRenderer, FontSystem},
     media_source::media_path_from_drop_text,
     overlay::{
@@ -149,7 +149,12 @@ pub(super) fn select_media(
         if !batching && !event::poll(Duration::from_millis(80))? {
             continue;
         }
-        let event = event::read()?;
+        let event = match event::read()? {
+            Event::Mouse(m) => wheel_key(m.kind, m.modifiers)
+                .map(|code| Event::Key(code.into()))
+                .unwrap_or(Event::Mouse(m)),
+            event => event,
+        };
         let code = match event {
             Event::Resize(..) => {
                 cached = None;
@@ -189,13 +194,6 @@ pub(super) fn select_media(
                 continue;
             }
             Event::Mouse(m) => match m.kind {
-                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown if menu.state.is_none() => {
-                    if m.kind == MouseEventKind::ScrollUp {
-                        KeyCode::Up
-                    } else {
-                        KeyCode::Down
-                    }
-                }
                 MouseEventKind::Down(MouseButton::Left) => {
                     if help.take().is_some() {
                         dirty = true;

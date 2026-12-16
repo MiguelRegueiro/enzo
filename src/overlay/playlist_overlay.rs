@@ -211,19 +211,6 @@ pub(super) fn playlist_menu_action(
         .map(PlaylistMenuAction::Select)
 }
 
-pub(super) fn playlist_menu_hover_index(
-    width: u32,
-    height: u32,
-    scale_percent: u32,
-    point: OverlayHitPoint,
-    scroll_offset: usize,
-    labels: &[Arc<str>],
-    font: Option<&mut FontRenderer>,
-) -> Option<usize> {
-    let geometry = measured_geometry(width, height, scale_percent, labels, font);
-    playlist_row_at_point(geometry, point, scroll_offset, labels.len())
-}
-
 fn measured_geometry(
     width: u32,
     height: u32,

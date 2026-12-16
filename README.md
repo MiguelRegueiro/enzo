@@ -147,7 +147,7 @@ Hardware decoding depends on the driver, device and codec. Enzo falls back to so
 - Down/up arrows seek by 60 seconds; in menus, they move the selection
 - In the playlist menu, Page Up/Page Down moves by a page and Home/End jumps to the first/last video
 - Click or drag the progress bar to seek
-- Mouse wheel adjusts volume; in menus, it scrolls the list
+- The mouse wheel adjusts volume during playback and moves the highlight in menus. In Settings, use Shift+wheel or horizontal scrolling to adjust the highlighted value.
 - `q` quits
 - `Q` quits without saving resume state
 

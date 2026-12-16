@@ -389,10 +389,10 @@ fn closing_or_switching_presets_discards_the_custom_preview() {
     }
     menu.open();
     menu.input(OptionsInput::Paste("abcdef".into()));
-    menu.action(OptionsAction::Cycle(1));
+    menu.action(OptionsAction::CycleAccent(1));
     assert_eq!(menu.preview_color(), DEFAULT_ACCENT_COLOR);
     assert_eq!(menu.overlay_state().unwrap().color, DEFAULT_ACCENT_COLOR);
-    menu.action(OptionsAction::Cycle(-1));
+    menu.action(OptionsAction::CycleAccent(-1));
     assert_eq!(menu.preview_color(), [1, 2, 3]);
     assert_eq!(menu.color, DEFAULT_ACCENT_COLOR);
     menu.input(OptionsInput::Close);
@@ -495,7 +495,7 @@ fn confirming_custom_validates_before_saving() {
 fn mouse_arrows_can_leave_custom_while_keyboard_arrows_edit_it() {
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, None);
     menu.open();
-    menu.action(OptionsAction::Cycle(-1));
+    menu.action(OptionsAction::CycleAccent(-1));
     assert_eq!(menu.selected, CUSTOM);
     menu.input(OptionsInput::Character('a'));
     menu.input(OptionsInput::Cycle(-1));
@@ -506,7 +506,7 @@ fn mouse_arrows_can_leave_custom_while_keyboard_arrows_edit_it() {
     );
     // Default needs no file write when there is no override, but a save path is
     // still required. A failed save leaves the editor available for correction.
-    menu.action(OptionsAction::Cycle(1));
+    menu.action(OptionsAction::CycleAccent(1));
     assert!(menu.state.as_ref().unwrap().error.is_some());
     assert_eq!(menu.selected, CUSTOM);
 }

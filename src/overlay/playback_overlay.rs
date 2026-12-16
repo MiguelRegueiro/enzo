@@ -6,15 +6,13 @@ use super::{
     acrylic::AcrylicScratch,
     click_targets::{
         audio_picker_action, progress_hit_ratio, progress_ratio_for_x, subtitle_picker_action,
-        track_picker_hover_index, transport_control_action,
+        transport_control_action,
     },
     geometry::{
         OverlayMetrics, overlay_metrics, track_picker_layout, track_picker_visible_row_count,
     },
     help_overlay::help_scroll_limit,
-    playlist_overlay::{
-        playlist_menu_action, playlist_menu_hover_index, playlist_menu_visible_row_count,
-    },
+    playlist_overlay::{playlist_menu_action, playlist_menu_visible_row_count},
     rendering::render_overlay_rgb as render_overlay_rgb_with_palette,
     state::{
         AudioPickerAction, OverlayHitContext, OverlayHitPoint, OverlayRenderContext, OverlayState,
@@ -170,55 +168,6 @@ impl PlaybackOverlay {
         )
     }
 
-    pub(crate) fn audio_picker_hover_index(
-        &mut self,
-        context: OverlayHitContext,
-        point: OverlayHitPoint,
-        picker_open: bool,
-        scroll_offset: usize,
-        labels: &[Arc<str>],
-    ) -> Option<usize> {
-        let metrics = self.metrics(context);
-        let row_count = labels.len();
-        let visible_count = track_picker_visible_row_count(metrics, row_count);
-        let scroll_offset = scroll_offset.min(row_count.saturating_sub(visible_count));
-        let picker = picker_open.then(|| {
-            track_picker_layout(metrics, labels, false, scroll_offset, self.font.as_mut())
-        });
-        track_picker_hover_index(
-            metrics,
-            point,
-            picker,
-            row_count,
-            scroll_offset,
-            visible_count,
-        )
-    }
-
-    pub(crate) fn subtitle_picker_hover_index(
-        &mut self,
-        context: OverlayHitContext,
-        point: OverlayHitPoint,
-        picker_open: bool,
-        scroll_offset: usize,
-        labels: &[Arc<str>],
-    ) -> Option<usize> {
-        let metrics = self.metrics(context);
-        let row_count = labels.len().saturating_add(1);
-        let visible_count = track_picker_visible_row_count(metrics, row_count);
-        let scroll_offset = scroll_offset.min(row_count.saturating_sub(visible_count));
-        let picker = picker_open
-            .then(|| track_picker_layout(metrics, labels, true, scroll_offset, self.font.as_mut()));
-        track_picker_hover_index(
-            metrics,
-            point,
-            picker,
-            row_count,
-            scroll_offset,
-            visible_count,
-        )
-    }
-
     pub(crate) fn track_picker_visible_row_count(
         &mut self,
         context: OverlayHitContext,
@@ -250,24 +199,6 @@ impl PlaybackOverlay {
         labels: &[Arc<str>],
     ) -> Option<PlaylistMenuAction> {
         playlist_menu_action(
-            context.width,
-            context.height,
-            context.scale_percent,
-            point,
-            scroll_offset,
-            labels,
-            self.font.as_mut(),
-        )
-    }
-
-    pub(crate) fn playlist_menu_hover_index(
-        &mut self,
-        context: OverlayHitContext,
-        point: OverlayHitPoint,
-        scroll_offset: usize,
-        labels: &[Arc<str>],
-    ) -> Option<usize> {
-        playlist_menu_hover_index(
             context.width,
             context.height,
             context.scale_percent,

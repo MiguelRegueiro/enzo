@@ -271,10 +271,7 @@ impl<W: Write> InteractionContext<'_, W> {
                 picker_direction,
             } => {
                 if self.ui.audio_picker_open || self.ui.subtitle_picker_open {
-                    if picker_direction != 0 && self.navigate_open_picker(picker_direction) {
-                        self.ui.show_overlay(input_at);
-                        self.view.dirty = self.view.have_frame;
-                    }
+                    self.navigate_open_picker(picker_direction, input_at);
                     return Ok(None);
                 }
                 let base_position = self.seeking.scrub_position.unwrap_or(self.engine.position);
@@ -396,8 +393,6 @@ impl<W: Write> InteractionContext<'_, W> {
             for mouse in mouse_events {
                 let context = self.overlay_hit_context();
                 let action = match mouse {
-                    PlaybackMouse::ScrollUp => Some(crate::overlay::OptionsAction::Cycle(-1)),
-                    PlaybackMouse::ScrollDown => Some(crate::overlay::OptionsAction::Cycle(1)),
                     PlaybackMouse::Down { column, row } | PlaybackMouse::Drag { column, row } => {
                         mouse_canvas_position(column, row, self.view.canvas).and_then(|point| {
                             self.ui.options.state.as_ref().and_then(|state| {
@@ -467,19 +462,16 @@ impl<W: Write> InteractionContext<'_, W> {
         let mut pointer_seek = None;
         for mouse in mouse_events {
             let seek = match mouse {
-                PlaybackMouse::ScrollUp => {
-                    if picker_owns_scroll(self.ui.audio_picker_open, self.ui.subtitle_picker_open) {
-                        self.scroll_open_picker(hit_context, -1);
+                PlaybackMouse::ScrollUp | PlaybackMouse::ScrollDown => {
+                    let direction = if mouse == PlaybackMouse::ScrollUp {
+                        -1
                     } else {
-                        self.adjust_volume(1, input_at);
-                    }
-                    None
-                }
-                PlaybackMouse::ScrollDown => {
+                        1
+                    };
                     if picker_owns_scroll(self.ui.audio_picker_open, self.ui.subtitle_picker_open) {
-                        self.scroll_open_picker(hit_context, 1);
+                        self.navigate_open_picker(direction, input_at);
                     } else {
-                        self.adjust_volume(-1, input_at);
+                        self.adjust_volume(-direction, input_at);
                     }
                     None
                 }
@@ -582,12 +574,6 @@ impl<W: Write> InteractionContext<'_, W> {
                     }
                     None
                 }
-                PlaybackMouse::Move { column, row } => {
-                    if let Some(point) = mouse_canvas_position(column, row, self.view.canvas) {
-                        self.hover_open_picker(hit_context, point, &audio_labels, &subtitle_labels);
-                    }
-                    None
-                }
                 PlaybackMouse::Drag { column, row } if self.seeking.scrub_position.is_some() => {
                     let x = mouse_canvas_x(column, row, self.view.canvas);
                     let ratio = self.view.overlay.progress_ratio_from_x(hit_context, x);
@@ -663,48 +649,6 @@ impl<W: Write> InteractionContext<'_, W> {
         Ok(None)
     }
 
-    fn scroll_open_picker(&mut self, context: OverlayHitContext, direction: i32) {
-        if self.ui.audio_picker_open {
-            let row_count = self.audio.labels().len();
-            let visible_count = self
-                .view
-                .overlay
-                .track_picker_visible_row_count(context, row_count);
-            self.ui.audio_picker_offset = scrolled_picker_offset(
-                self.ui.audio_picker_offset,
-                direction,
-                row_count,
-                visible_count,
-            );
-            self.ui.audio_picker_focus = keep_focus_visible(
-                self.ui.audio_picker_focus,
-                self.ui.audio_picker_offset,
-                row_count,
-                visible_count,
-            );
-            self.view.dirty = self.view.have_frame;
-        } else if self.ui.subtitle_picker_open {
-            let row_count = self.subtitles.labels().len().saturating_add(1);
-            let visible_count = self
-                .view
-                .overlay
-                .track_picker_visible_row_count(context, row_count);
-            self.ui.subtitle_picker_offset = scrolled_picker_offset(
-                self.ui.subtitle_picker_offset,
-                direction,
-                row_count,
-                visible_count,
-            );
-            self.ui.subtitle_picker_focus = keep_focus_visible(
-                self.ui.subtitle_picker_focus,
-                self.ui.subtitle_picker_offset,
-                row_count,
-                visible_count,
-            );
-            self.view.dirty = self.view.have_frame;
-        }
-    }
-
     fn handle_playlist_pointer(
         &mut self,
         mouse_events: Vec<PlaybackMouse>,
@@ -713,25 +657,8 @@ impl<W: Write> InteractionContext<'_, W> {
         let labels = std::sync::Arc::clone(&self.ui.playlist_labels);
         for mouse in mouse_events {
             match mouse {
-                PlaybackMouse::ScrollUp => self.scroll_playlist_menu(-1),
-                PlaybackMouse::ScrollDown => self.scroll_playlist_menu(1),
-                PlaybackMouse::Move { column, row } => {
-                    let Some(point) = mouse_canvas_position(column, row, self.view.canvas) else {
-                        continue;
-                    };
-                    let Some(index) = self.view.overlay.playlist_menu_hover_index(
-                        context,
-                        point,
-                        self.ui.playlist_menu_offset,
-                        &labels,
-                    ) else {
-                        continue;
-                    };
-                    if self.ui.playlist_menu_focus != Some(index) {
-                        self.ui.playlist_menu_focus = Some(index);
-                        self.view.dirty = self.view.have_frame;
-                    }
-                }
+                PlaybackMouse::ScrollUp => self.navigate_playlist_menu(-1),
+                PlaybackMouse::ScrollDown => self.navigate_playlist_menu(1),
                 PlaybackMouse::Down { column, row } => {
                     let action =
                         mouse_canvas_position(column, row, self.view.canvas).and_then(|point| {
@@ -972,15 +899,15 @@ impl<W: Write> InteractionContext<'_, W> {
         Ok(())
     }
 
-    fn navigate_open_picker(&mut self, direction: i32) -> bool {
+    fn navigate_open_picker(&mut self, direction: i32, input_at: Instant) {
         if direction == 0 {
-            return false;
+            return;
         }
         if self.ui.audio_picker_open {
             let row_count = self.audio.labels().len();
             let Some(next) = moved_picker_focus(self.ui.audio_picker_focus, direction, row_count)
             else {
-                return false;
+                return;
             };
             self.ui.audio_picker_focus = Some(next);
             self.ui.audio_picker_offset = picker_offset_for_focus(
@@ -989,13 +916,12 @@ impl<W: Write> InteractionContext<'_, W> {
                 row_count,
                 self.visible_picker_rows(row_count),
             );
-            true
         } else if self.ui.subtitle_picker_open {
             let row_count = self.subtitles.labels().len().saturating_add(1);
             let Some(next) =
                 moved_picker_focus(self.ui.subtitle_picker_focus, direction, row_count)
             else {
-                return false;
+                return;
             };
             self.ui.subtitle_picker_focus = Some(next);
             self.ui.subtitle_picker_offset = picker_offset_for_focus(
@@ -1004,10 +930,11 @@ impl<W: Write> InteractionContext<'_, W> {
                 row_count,
                 self.visible_picker_rows(row_count),
             );
-            true
         } else {
-            false
+            return;
         }
+        self.ui.show_overlay(input_at);
+        self.view.dirty = self.view.have_frame;
     }
 
     fn navigate_playlist_menu(&mut self, direction: i32) {
@@ -1065,24 +992,6 @@ impl<W: Write> InteractionContext<'_, W> {
         self.view.dirty = self.view.have_frame;
     }
 
-    fn scroll_playlist_menu(&mut self, direction: i32) {
-        let row_count = self.ui.playlist_labels.len();
-        let visible_count = self.visible_playlist_rows();
-        self.ui.playlist_menu_offset = scrolled_picker_offset(
-            self.ui.playlist_menu_offset,
-            direction,
-            row_count,
-            visible_count,
-        );
-        self.ui.playlist_menu_focus = keep_focus_visible(
-            self.ui.playlist_menu_focus,
-            self.ui.playlist_menu_offset,
-            row_count,
-            visible_count,
-        );
-        self.view.dirty = self.view.have_frame;
-    }
-
     fn visible_playlist_rows(&mut self) -> usize {
         let context = self.overlay_hit_context();
         let labels = std::sync::Arc::clone(&self.ui.playlist_labels);
@@ -1128,40 +1037,6 @@ impl<W: Write> InteractionContext<'_, W> {
             self.view.dirty = self.view.have_frame;
         }
         Ok(())
-    }
-
-    fn hover_open_picker(
-        &mut self,
-        context: OverlayHitContext,
-        point: crate::overlay::OverlayHitPoint,
-        audio_labels: &[std::sync::Arc<str>],
-        subtitle_labels: &[std::sync::Arc<str>],
-    ) {
-        if self.ui.audio_picker_open
-            && let Some(index) = self.view.overlay.audio_picker_hover_index(
-                context,
-                point,
-                true,
-                self.ui.audio_picker_offset,
-                audio_labels,
-            )
-            && self.ui.audio_picker_focus != Some(index)
-        {
-            self.ui.audio_picker_focus = Some(index);
-            self.view.dirty = self.view.have_frame;
-        } else if self.ui.subtitle_picker_open
-            && let Some(index) = self.view.overlay.subtitle_picker_hover_index(
-                context,
-                point,
-                true,
-                self.ui.subtitle_picker_offset,
-                subtitle_labels,
-            )
-            && self.ui.subtitle_picker_focus != Some(index)
-        {
-            self.ui.subtitle_picker_focus = Some(index);
-            self.view.dirty = self.view.have_frame;
-        }
     }
 
     fn select_audio_track(&mut self, index: usize) -> Result<()> {
@@ -1265,20 +1140,6 @@ impl<W: Write> InteractionContext<'_, W> {
     }
 }
 
-fn scrolled_picker_offset(
-    offset: usize,
-    direction: i32,
-    row_count: usize,
-    visible_count: usize,
-) -> usize {
-    let max_offset = row_count.saturating_sub(visible_count.max(1));
-    if direction < 0 {
-        offset.saturating_sub(1)
-    } else {
-        offset.saturating_add(1).min(max_offset)
-    }
-}
-
 fn moved_picker_focus(current: Option<usize>, direction: i32, row_count: usize) -> Option<usize> {
     if row_count == 0 {
         return None;
@@ -1289,21 +1150,6 @@ fn moved_picker_focus(current: Option<usize>, direction: i32, row_count: usize) 
     } else {
         Some(current.saturating_add(1).min(row_count - 1))
     }
-}
-
-fn keep_focus_visible(
-    focus: Option<usize>,
-    offset: usize,
-    row_count: usize,
-    visible_count: usize,
-) -> Option<usize> {
-    let visible_count = visible_count.max(1).min(row_count.max(1));
-    let last_visible = offset
-        .saturating_add(visible_count)
-        .min(row_count)
-        .saturating_sub(1);
-    let focus = focus?.min(row_count.checked_sub(1)?);
-    Some(focus.clamp(offset, last_visible))
 }
 
 fn picker_offset_for_focus(
