@@ -7,6 +7,7 @@ use std::{
 };
 
 use super::{
+    FontRole, FontSystem,
     freetype_ffi::*,
     text_shaping::{self, ParagraphDirection, TextLayout},
 };
@@ -44,6 +45,20 @@ struct CachedBitmap {
 }
 
 impl FontRenderer {
+    pub(crate) fn open_ui(fonts: &FontSystem) -> Option<Self> {
+        let mut font = fonts
+            .resolve_all(FontRole::Ui)
+            .find_map(|path| Self::open_path(path, 18))?;
+        for language in ["zh", "ja"] {
+            for path in fonts.resolve_all_for_language(FontRole::Subtitle, Some(language)) {
+                if font.add_fallback_path(&path) {
+                    break;
+                }
+            }
+        }
+        Some(font)
+    }
+
     pub(crate) fn set_pixel_size(&mut self, pixel_size: u32) -> bool {
         let pixel_size = pixel_size.max(1);
         if self.pixel_size == pixel_size {
