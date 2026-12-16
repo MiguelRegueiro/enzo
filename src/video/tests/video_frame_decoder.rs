@@ -20,8 +20,8 @@ fn native_decoder_rejects_an_undersized_frame_buffer() {
         return;
     }
 
-    let mut decoder =
-        NativeVideoDecoder::open(&media, 16, 16, 1.0).expect("video decoder should open");
+    let mut decoder = NativeVideoDecoder::open(&media, 16, 16, 1.0, Default::default())
+        .expect("video decoder should open");
     let mut short_frame = vec![0_u8; 16 * 16 * 3 - 1];
     let error = decoder
         .next_frame(
@@ -41,4 +41,49 @@ fn native_decoder_rejects_an_undersized_frame_buffer() {
     );
     drop(decoder);
     let _ = std::fs::remove_file(media);
+}
+
+#[test]
+fn unsupported_codec_uses_software_and_survives_seeking_for_every_preference() {
+    use crate::config::Acceleration::*;
+    let media = std::env::temp_dir().join(format!("enzo-ffv1-fallback-{}.mkv", std::process::id()));
+    if !Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x48:duration=2:rate=5",
+            "-c:v",
+            "ffv1",
+        ])
+        .arg(&media)
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        return;
+    }
+    let stop = AtomicI32::new(0);
+    let mut reference = None;
+    for mode in [Off, Auto, Vaapi, VideoToolbox, Nvdec] {
+        let mut decoder = NativeVideoDecoder::open(&media, 64, 48, 5.0, mode).unwrap();
+        let mut frame = vec![0; 64 * 48 * 3 + 4096];
+        for seconds in [0, 1] {
+            if seconds != 0 {
+                decoder
+                    .seek(Duration::from_secs(seconds), true, &stop)
+                    .unwrap();
+            }
+            let status = decoder
+                .next_frame(&mut frame, f64::NAN, &stop, &stop, 0)
+                .unwrap();
+            assert!(matches!(status,NativeFrame::Frame(pts) if (pts-seconds as f64).abs()<0.01));
+            assert_eq!(decoder.backend(), "Software");
+        }
+        assert_eq!(reference.get_or_insert_with(|| frame.clone()), &frame);
+    }
+    std::fs::remove_file(media).unwrap();
 }

@@ -419,6 +419,7 @@ fn media_info_stacks_below_title_without_playback_controls() {
                 display_width: 1280,
                 display_height: 720,
                 display_paused: false,
+                decoder: "Software",
                 display_fps: Some(29.8),
             }),
             help_visible: false,

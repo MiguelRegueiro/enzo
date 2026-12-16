@@ -22,8 +22,16 @@ fn rapid_video_seeks_publish_only_the_latest_generation() {
         return;
     }
 
-    let mut decoder = VideoDecoder::spawn_at(&media, 64, 36, 30.0, Duration::ZERO, true)
-        .expect("video decoder should start");
+    let mut decoder = VideoDecoder::spawn_at(
+        &media,
+        64,
+        36,
+        30.0,
+        Duration::ZERO,
+        true,
+        Default::default(),
+    )
+    .expect("video decoder should start");
     let superseded = decoder.seek(Duration::from_millis(7_500));
     thread::sleep(Duration::from_millis(2));
     let latest = decoder.seek(Duration::from_millis(1_000));
@@ -94,8 +102,16 @@ fn preview_video_seek_publishes_keyframe_without_exact_catchup() {
         return;
     }
 
-    let mut decoder = VideoDecoder::spawn_at(&media, 64, 36, 30.0, Duration::ZERO, true)
-        .expect("video decoder should start");
+    let mut decoder = VideoDecoder::spawn_at(
+        &media,
+        64,
+        36,
+        30.0,
+        Duration::ZERO,
+        true,
+        Default::default(),
+    )
+    .expect("video decoder should start");
     let generation = decoder.preview_seek(Duration::from_millis(7_500));
     let deadline = Instant::now() + Duration::from_secs(3);
     let pts = loop {
@@ -179,8 +195,16 @@ fn hls_seeks_recover_when_segment_timestamps_overshoot() {
         .join("\n");
     fs::write(&playlist, format!("{skewed}\n")).expect("skewed HLS playlist should be writable");
 
-    let mut decoder = VideoDecoder::spawn_at(&playlist, 64, 64, 25.0, Duration::ZERO, true)
-        .expect("HLS video decoder should start");
+    let mut decoder = VideoDecoder::spawn_at(
+        &playlist,
+        64,
+        64,
+        25.0,
+        Duration::ZERO,
+        true,
+        Default::default(),
+    )
+    .expect("HLS video decoder should start");
     for target in [Duration::from_millis(12_500), Duration::from_millis(7_500)] {
         let generation = decoder.seek(target);
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -239,8 +263,16 @@ fn video_seek_normalizes_nonzero_stream_start_time() {
         return;
     }
 
-    let mut decoder = VideoDecoder::spawn_at(&media, 64, 64, 30.0, Duration::ZERO, true)
-        .expect("video decoder should start");
+    let mut decoder = VideoDecoder::spawn_at(
+        &media,
+        64,
+        64,
+        30.0,
+        Duration::ZERO,
+        true,
+        Default::default(),
+    )
+    .expect("video decoder should start");
     let generation = decoder.seek(Duration::from_millis(2_400));
     let deadline = Instant::now() + Duration::from_secs(3);
     let pts = loop {

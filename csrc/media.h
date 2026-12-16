@@ -125,11 +125,20 @@ int enzo_decode_subtitle_stream(
 
 void enzo_decoded_subtitle_track_free(EnzoDecodedSubtitleTrack *track);
 
+// Keep in sync with config::Acceleration. AUTO also means no frame yet.
+enum EnzoAcceleration {
+    ENZO_AUTO = 0, ENZO_SOFTWARE = 1, ENZO_VAAPI = 2,
+    ENZO_VIDEOTOOLBOX = 3, ENZO_NVDEC = 4
+};
+int enzo_video_backend_supported(int backend);
+int enzo_video_decoder_backend(const EnzoVideoDecoder *decoder);
+
 int enzo_video_decoder_open(
     const char *path,
     int out_width,
     int out_height,
     double fps,
+    int acceleration,
     EnzoVideoDecoder **out,
     char *err,
     size_t err_len

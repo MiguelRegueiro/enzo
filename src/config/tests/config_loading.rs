@@ -33,6 +33,7 @@ fn explicit_config_path_is_loaded() {
             ui_scale: 100,
             panel_opacity: Config::default().panel_opacity,
             background_blur: Config::default().background_blur,
+            hardware_acceleration: Default::default(),
             playback_controls_autohide: Config::default().playback_controls_autohide,
             custom_playback_controls_autohide: None,
         }

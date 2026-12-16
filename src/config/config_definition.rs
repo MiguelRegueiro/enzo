@@ -24,6 +24,7 @@ pub(crate) struct Config {
     pub(crate) ui_scale: u8,
     pub(crate) panel_opacity: u8,
     pub(crate) background_blur: u8,
+    pub(crate) hardware_acceleration: crate::config::Acceleration,
     /// Seconds; zero keeps playback controls visible until another action closes them.
     pub(crate) playback_controls_autohide: u16,
     /// Last valid custom auto-hide duration, independent of the active preset.
@@ -41,6 +42,7 @@ struct ConfigFile {
     ui_scale: Option<u8>,
     panel_opacity: Option<u8>,
     background_blur: Option<u8>,
+    hardware_acceleration: Option<super::Acceleration>,
     playback_controls_autohide: Option<u16>,
     custom_playback_controls_autohide: Option<u16>,
 }
@@ -56,6 +58,7 @@ impl Default for Config {
             ui_scale: DEFAULT_UI_SCALE,
             panel_opacity: DEFAULT_PANEL_OPACITY,
             background_blur: DEFAULT_BACKGROUND_BLUR,
+            hardware_acceleration: Default::default(),
             playback_controls_autohide: DEFAULT_PLAYBACK_CONTROLS_AUTOHIDE,
             custom_playback_controls_autohide: None,
         }
@@ -115,6 +118,7 @@ impl Config {
             ui_scale,
             panel_opacity,
             background_blur,
+            hardware_acceleration: parsed.hardware_acceleration.unwrap_or_default(),
             playback_controls_autohide,
             custom_playback_controls_autohide,
         })

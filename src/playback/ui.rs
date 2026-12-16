@@ -72,6 +72,7 @@ impl MediaInfoOverlay {
             display_width: canvas.video_width,
             display_height: canvas.video_height,
             display_paused: paused,
+            decoder: decoder.backend,
             display_fps: media_info_display_fps(paused, decoder.display_fps(now)),
         })
     }

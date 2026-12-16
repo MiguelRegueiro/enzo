@@ -92,7 +92,7 @@ fn ui_scale_changes_in_both_directions_and_is_saved() {
     menu.open();
     assert_eq!(menu.overlay_state().unwrap().ui_scale, 100);
 
-    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Navigate(-2));
     menu.input(OptionsInput::Cycle(-1));
     assert_eq!(menu.overlay_state().unwrap().ui_scale, 90);
 
@@ -673,4 +673,45 @@ fn remembered_custom_autohide_survives_presets_and_restart() {
     );
     assert_eq!(restarted.custom_playback_controls_autohide, Some(42));
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn acceleration_changes_persist_without_rewriting_other_settings() {
+    use crate::config::Acceleration::{Auto, Off};
+    let root = test_dir("decoder");
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("config.toml");
+    std::fs::write(
+        &path,
+        "resume = false\nhardware_acceleration = \"auto\" # keep\n",
+    )
+    .unwrap();
+    let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
+    menu.open();
+    menu.input(OptionsInput::Navigate(-1));
+    assert_eq!(menu.selected_setting, OptionsSetting::Acceleration);
+    menu.input(OptionsInput::Cycle(1));
+    assert_eq!(menu.overlay_state().unwrap().hardware_acceleration, Off);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "resume = false\nhardware_acceleration = \"off\" # keep\n"
+    );
+    menu.action(OptionsAction::CycleAcceleration(-1));
+    assert_eq!(
+        Config::load(Some(&path)).unwrap().hardware_acceleration,
+        Auto
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn acceleration_does_not_change_when_saving_fails() {
+    let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, None);
+    menu.open();
+    menu.action(OptionsAction::CycleAcceleration(1));
+    assert_eq!(
+        menu.hardware_acceleration,
+        crate::config::Acceleration::Auto
+    );
+    assert!(menu.overlay_state().unwrap().error.is_some());
 }

@@ -21,6 +21,7 @@ fn state() -> OptionsMenuState {
         ui_scale: 100,
         panel_opacity: 70,
         background_blur: 12,
+        hardware_acceleration: Default::default(),
         playback_controls_autohide: 2,
         seconds_editor: None,
         error: None,
@@ -199,7 +200,26 @@ fn panel_sizes_to_content_and_stays_bounded_on_small_canvases() {
         if height >= 200 {
             assert_eq!(
                 geometry.panel.bottom - geometry.panel.top,
-                geometry.pitch * 11 + geometry.pad * 2
+                geometry.pitch * 13 + geometry.pad * 2
+            );
+        }
+    }
+}
+
+#[test]
+fn acceleration_arrows_are_visible_and_clickable_in_small_windows() {
+    for (w, h) in [(320, 180), (420, 240), (1280, 720)] {
+        let context = context(w, h);
+        let mut state = state();
+        state.selected_setting = OptionsSetting::Acceleration;
+        let bounds = geometry(context, &state, &mut None);
+        let row = bounds.row(12);
+        assert!(row.bottom - row.top >= bounds.text_height);
+        for direction in [-1, 1] {
+            let arrow = bounds.arrow(12, direction);
+            assert_eq!(
+                options_action(context, &state, point(arrow.left + 1, arrow.top + 1), None),
+                Some(OptionsAction::CycleAcceleration(direction))
             );
         }
     }

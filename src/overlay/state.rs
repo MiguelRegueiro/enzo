@@ -68,6 +68,7 @@ pub(crate) struct MediaInfoState {
     pub(crate) display_width: u32,
     pub(crate) display_height: u32,
     pub(crate) display_paused: bool,
+    pub(crate) decoder: &'static str,
     pub(crate) display_fps: Option<f64>,
 }
 

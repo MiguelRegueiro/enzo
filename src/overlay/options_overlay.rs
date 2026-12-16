@@ -24,6 +24,7 @@ pub(crate) struct OptionsMenuState {
     pub(crate) ui_scale: u8,
     pub(crate) panel_opacity: u8,
     pub(crate) background_blur: u8,
+    pub(crate) hardware_acceleration: crate::config::Acceleration,
     pub(crate) playback_controls_autohide: u16,
     pub(crate) seconds_editor: Option<SecondsInputState>,
     pub(crate) error: Option<String>,
@@ -36,16 +37,18 @@ pub(crate) enum OptionsSetting {
     BackgroundBlur,
     PlaybackControlsAutohide,
     UiScale,
+    Acceleration,
 }
 
 impl OptionsSetting {
     pub(crate) fn navigate(self, direction: i32) -> Self {
-        const SETTINGS: [OptionsSetting; 5] = [
+        const SETTINGS: [OptionsSetting; 6] = [
             OptionsSetting::AccentColor,
             OptionsSetting::PanelOpacity,
             OptionsSetting::BackgroundBlur,
             OptionsSetting::PlaybackControlsAutohide,
             OptionsSetting::UiScale,
+            OptionsSetting::Acceleration,
         ];
         let index = match self {
             Self::AccentColor => 0,
@@ -53,6 +56,7 @@ impl OptionsSetting {
             Self::BackgroundBlur => 2,
             Self::PlaybackControlsAutohide => 3,
             Self::UiScale => 4,
+            Self::Acceleration => 5,
         };
         SETTINGS[(index + direction).rem_euclid(SETTINGS.len() as i32) as usize]
     }
@@ -83,6 +87,7 @@ pub(crate) enum OptionsAction {
     SetBlur(u8),
     CycleAutohide(i32),
     AdjustUiScale(i32),
+    CycleAcceleration(i32),
     SecondsCursor,
     Cursor(usize),
     Close,
@@ -180,6 +185,7 @@ impl OptionsGeometry {
             OptionsSetting::BackgroundBlur => 5,
             OptionsSetting::PlaybackControlsAutohide => 7,
             OptionsSetting::UiScale => 9,
+            OptionsSetting::Acceleration => 11,
         };
         let control_index = selected_row + 1;
         let control = self.row(control_index);
@@ -188,6 +194,7 @@ impl OptionsGeometry {
             OptionsSetting::AccentColor
                 | OptionsSetting::PlaybackControlsAutohide
                 | OptionsSetting::UiScale
+                | OptionsSetting::Acceleration
         );
         let arrow = self.arrow(control_index, -1);
         HitboxRect {
@@ -215,7 +222,7 @@ fn geometry(
     state: &OptionsMenuState,
     font: &mut Option<&mut FontRenderer>,
 ) -> OptionsGeometry {
-    let rows = 11 + u32::from(state.error.is_some());
+    let rows = 13 + u32::from(state.error.is_some());
     let available_height = context.height.saturating_sub(8);
     let mut size = text_size(context.width, context.height, context.scale_percent);
     let (scale, text_height, pad, pitch) = loop {
@@ -290,6 +297,9 @@ pub(super) fn options_action(
         }
         if contains(geometry.arrow(8, direction), point) {
             return Some(OptionsAction::CycleAutohide(direction));
+        }
+        if contains(geometry.arrow(12, direction), point) {
+            return Some(OptionsAction::CycleAcceleration(direction));
         }
         if contains(geometry.arrow(10, direction), point) {
             return Some(OptionsAction::AdjustUiScale(direction));
@@ -409,6 +419,8 @@ pub(super) fn draw_options_menu(
         &autohide_value,
         "UI scale",
         &scale_value,
+        "Hardware acceleration",
+        state.hardware_acceleration.label(),
     ];
     if let Some(error) = &state.error {
         rows.push(error);
@@ -423,7 +435,7 @@ pub(super) fn draw_options_menu(
         let y = row.top + (row.bottom - row.top - geometry.text_height) / 2;
         let mut x = row.left + geometry.pad;
         let mut right = row.right.saturating_sub(geometry.pad);
-        if matches!(index, 2 | 4 | 6 | 8 | 10) {
+        if matches!(index, 2 | 4 | 6 | 8 | 10 | 12) {
             for (direction, symbol) in [(-1, "<"), (1, ">")] {
                 let button = geometry.arrow(index as u32, direction);
                 fill_rounded_rect(frame, width, height, rounded(button), TRACK_COLOR, 100);
@@ -463,7 +475,7 @@ pub(super) fn draw_options_menu(
             fill_rounded_rect(frame, width, height, rounded(swatch), swatch_color, 255);
             x += geometry.text_height + geometry.pad;
         }
-        if matches!(index, 8 | 10) {
+        if matches!(index, 8 | 10 | 12) {
             x = geometry.arrow(index as u32, -1).right + geometry.pad * 2;
             right = geometry
                 .arrow(index as u32, 1)
@@ -487,6 +499,7 @@ pub(super) fn draw_options_menu(
                 7 if state.selected_setting == OptionsSetting::PlaybackControlsAutohide => {
                     state.color
                 }
+                11 if state.selected_setting == OptionsSetting::Acceleration => state.color,
                 9 if state.selected_setting == OptionsSetting::UiScale => state.color,
                 _ => TEXT_COLOR,
             },

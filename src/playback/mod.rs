@@ -34,6 +34,7 @@ pub(crate) struct PlaybackOptions {
     pub(crate) ui_scale: u8,
     pub(crate) panel_opacity: u8,
     pub(crate) background_blur: u8,
+    pub(crate) hardware_acceleration: crate::config::Acceleration,
     pub(crate) playback_controls_autohide: u16,
     pub(crate) custom_playback_controls_autohide: Option<u16>,
     pub(crate) config_path: Option<std::path::PathBuf>,

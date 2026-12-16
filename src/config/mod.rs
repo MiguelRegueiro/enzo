@@ -1,3 +1,5 @@
+mod acceleration;
+pub(crate) use acceleration::Acceleration;
 mod config_definition;
 mod config_loading;
 mod config_saving;
@@ -14,6 +16,6 @@ pub(crate) use {
 
 pub(crate) use config_definition::parse_hex_color;
 pub(crate) use config_saving::{
-    save_accent_color, save_background_blur, save_panel_opacity, save_playback_controls_autohide,
-    save_ui_scale,
+    save_acceleration, save_accent_color, save_background_blur, save_panel_opacity,
+    save_playback_controls_autohide, save_ui_scale,
 };

@@ -4,8 +4,8 @@ use anyhow::{Context, Result, bail};
 
 use crate::decoder_backend::{
     backend_bindings::{
-        EnzoVideoDecoderOpaque, enzo_video_decoder_close, enzo_video_decoder_next,
-        enzo_video_decoder_open, enzo_video_decoder_seek,
+        EnzoVideoDecoderOpaque, enzo_video_decoder_backend, enzo_video_decoder_close,
+        enzo_video_decoder_next, enzo_video_decoder_open, enzo_video_decoder_seek,
     },
     backend_support::{ErrorBuffer, path_cstring},
 };
@@ -25,7 +25,13 @@ pub(super) enum NativeFrame {
 }
 
 impl NativeVideoDecoder {
-    pub(super) fn open(path: &Path, width: u32, height: u32, fps: f64) -> Result<Self> {
+    pub(super) fn open(
+        path: &Path,
+        width: u32,
+        height: u32,
+        fps: f64,
+        mode: crate::config::Acceleration,
+    ) -> Result<Self> {
         let path = path_cstring(path)?;
         let mut decoder = std::ptr::null_mut();
         let mut error = ErrorBuffer::new();
@@ -35,6 +41,7 @@ impl NativeVideoDecoder {
                 width.try_into().context("video width is too large")?,
                 height.try_into().context("video height is too large")?,
                 fps,
+                mode as c_int,
                 &mut decoder,
                 error.as_mut_ptr(),
                 error.len(),
@@ -47,6 +54,17 @@ impl NativeVideoDecoder {
             bail!("video decoder returned a null handle");
         }
         Ok(Self(decoder))
+    }
+
+    pub(super) fn backend(&self) -> &'static str {
+        // Only called by the owning worker after a successful frame.
+        match unsafe { enzo_video_decoder_backend(self.0) } {
+            1 => "Software",
+            2 => "VAAPI",
+            3 => "VideoToolbox",
+            4 => "NVDEC",
+            _ => "Unknown",
+        }
     }
 
     pub(super) fn next_frame(

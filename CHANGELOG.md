@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Recently watched** launcher when you run `enzo` without a video. It shows up to 50 local videos with filenames, thumbnails, playback progress, and time since last watched. A scrollbar and position counter appear when the list overflows.
 - Added a `?` help overlay to Recently watched.
 - A thumbnail cache alongside resume records, limited to 50 raw 256×144 `.rgb` files at 108 KiB each (about 5.3 MiB max).
+- Automatic hardware decoding with software fallback. Choose a preference in Settings and press `i` or `I` to see the active decoder.
 
 ### Changed
 
@@ -30,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed a busy loop that could keep Enzo running after its terminal closed.
 - Reduced playback stutter while help is open and fixed rapid `?` presses leaving help open.
 - Improved recovery when video falls behind audio and reduced frame copying between text subtitles.
+- Fixed seeks near the end of short videos stopping before the requested frame.
 
 ## [1.3.0] - 2026-10-09
 

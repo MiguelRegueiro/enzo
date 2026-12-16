@@ -341,6 +341,7 @@ fn remote_hls_allows_cross_origin_nonstandard_segments() {
         info.fps,
         Duration::from_secs(6),
         true,
+        Default::default(),
     )
     .expect("finite HLS media should start at a saved position");
     let generation = decoder.seek_generation();

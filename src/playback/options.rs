@@ -31,6 +31,7 @@ pub(super) struct OptionsMenu {
     pub(super) ui_scale: u8,
     pub(super) panel_opacity: u8,
     pub(super) background_blur: u8,
+    pub(super) hardware_acceleration: crate::config::Acceleration,
     pub(super) playback_controls_autohide: u16,
     pub(super) custom_playback_controls_autohide: Option<u16>,
     path: Option<PathBuf>,
@@ -74,6 +75,7 @@ impl OptionsMenu {
             ui_scale,
             panel_opacity,
             background_blur,
+            hardware_acceleration: Default::default(),
             playback_controls_autohide,
             custom_playback_controls_autohide: custom_playback_controls_autohide.or_else(|| {
                 is_custom_autohide(playback_controls_autohide).then_some(playback_controls_autohide)
@@ -98,6 +100,7 @@ impl OptionsMenu {
             ui_scale: self.ui_scale,
             panel_opacity: self.panel_opacity,
             background_blur: self.background_blur,
+            hardware_acceleration: self.hardware_acceleration,
             playback_controls_autohide: self.playback_controls_autohide,
             seconds_editor: (crate::overlay::autohide_choice(self.playback_controls_autohide) == 4)
                 .then(|| SecondsInputState {
@@ -160,6 +163,7 @@ impl OptionsMenu {
                 }
                 OptionsSetting::PanelOpacity
                 | OptionsSetting::BackgroundBlur
+                | OptionsSetting::Acceleration
                 | OptionsSetting::UiScale => {}
             }
             self.state = None;
@@ -354,6 +358,7 @@ impl OptionsMenu {
             OptionsAction::AdjustBlur(direction) => self.adjust_blur(direction),
             OptionsAction::SetBlur(blur) => self.set_blur(blur),
             OptionsAction::CycleAutohide(direction) => self.cycle_autohide(direction),
+            OptionsAction::CycleAcceleration(direction) => self.cycle_acceleration(direction),
             OptionsAction::AdjustUiScale(direction) => self.adjust_ui_scale(direction),
             OptionsAction::SecondsCursor => {
                 self.selected_setting = OptionsSetting::PlaybackControlsAutohide;
@@ -434,6 +439,7 @@ impl OptionsMenu {
             OptionsSetting::BackgroundBlur => self.adjust_blur(direction),
             OptionsSetting::PlaybackControlsAutohide => self.cycle_autohide(direction),
             OptionsSetting::UiScale => self.adjust_ui_scale(direction),
+            OptionsSetting::Acceleration => self.cycle_acceleration(direction),
         }
     }
 
@@ -497,6 +503,24 @@ impl OptionsMenu {
         }
         self.background_blur = blur;
         self.selected_setting = OptionsSetting::BackgroundBlur;
+        self.open();
+    }
+
+    fn cycle_acceleration(&mut self, direction: i32) {
+        let mode = self.hardware_acceleration.cycle(direction);
+        let result = self
+            .path
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("config directory is unavailable"))
+            .and_then(|path| crate::config::save_acceleration(path, mode));
+        if let Err(error) = result {
+            if let Some(state) = self.state.as_mut() {
+                state.error = Some(format!("Not saved: {error:#}"));
+            }
+            return;
+        }
+        self.hardware_acceleration = mode;
+        self.selected_setting = OptionsSetting::Acceleration;
         self.open();
     }
 

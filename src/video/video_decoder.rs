@@ -30,6 +30,7 @@ pub(crate) enum FrameStatus {
 pub(crate) struct VideoDecoder {
     shared: VideoThreadState,
     delivered_serial: u64,
+    pub(crate) backend: &'static str,
     display_rate: DisplayRate,
     frame_thread: Option<thread::JoinHandle<()>>,
 }
@@ -42,8 +43,9 @@ impl VideoDecoder {
         fps: f64,
         position: Duration,
         paused: bool,
+        mode: crate::config::Acceleration,
     ) -> Result<Self> {
-        let native = NativeVideoDecoder::open(path, width, height, fps)?;
+        let native = NativeVideoDecoder::open(path, width, height, fps, mode)?;
         let frame_len = frame_len(width, height)?;
         let seek_generation = Arc::new(AtomicI32::new(i32::from(
             position > Duration::ZERO || paused,
@@ -68,6 +70,7 @@ impl VideoDecoder {
         Ok(Self {
             shared,
             delivered_serial: 0,
+            backend: "Pending",
             display_rate: DisplayRate::default(),
             frame_thread: Some(frame_thread),
         })
@@ -105,6 +108,7 @@ impl VideoDecoder {
             );
             std::mem::swap(frame, latest_frame);
             frame.truncate(payload);
+            self.backend = state.backend;
             self.delivered_serial = state.serial;
             let pts = state.pts;
             drop(state);
