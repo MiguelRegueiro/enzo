@@ -29,3 +29,11 @@ fn passthrough_falls_back_to_tmux_current_pane_resolution() {
         vec!["set-option", "-p", "-q", "allow-passthrough", "on"]
     );
 }
+
+#[test]
+fn ghostty_detection_accepts_either_terminal_identifier() {
+    assert!(is_ghostty("xterm-ghostty", ""));
+    assert!(is_ghostty("xterm-256color", "Ghostty"));
+    assert!(!is_ghostty("xterm-256color", ""));
+    assert!(!is_ghostty("xterm", "not-ghostty"));
+}

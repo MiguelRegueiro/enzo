@@ -19,7 +19,7 @@ Usage:
 Options:
   -h, --help                     Print help
   -V, --version                  Print version
-      --force                    Bypass Kitty terminal detection
+      --force                    Bypass terminal detection
       --force-media-title TITLE  Override the displayed title
       --sub-file PATH            Load an external subtitle file
       --config PATH              Load configuration from a custom path

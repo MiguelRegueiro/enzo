@@ -4,6 +4,17 @@ use std::{
     process::{Command, Stdio},
 };
 
+pub(crate) fn looks_like_ghostty() -> bool {
+    is_ghostty(
+        &env::var("TERM").unwrap_or_default(),
+        &env::var("TERM_PROGRAM").unwrap_or_default(),
+    )
+}
+
+fn is_ghostty(term: &str, program: &str) -> bool {
+    term.eq_ignore_ascii_case("xterm-ghostty") || program.eq_ignore_ascii_case("ghostty")
+}
+
 pub(crate) fn looks_like_kitty() -> bool {
     env::var("TERM")
         .map(|term| term.to_ascii_lowercase().contains("kitty"))
