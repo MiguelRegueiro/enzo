@@ -32,8 +32,15 @@ fn passthrough_falls_back_to_tmux_current_pane_resolution() {
 
 #[test]
 fn ghostty_detection_accepts_either_terminal_identifier() {
-    assert!(is_ghostty("xterm-ghostty", ""));
-    assert!(is_ghostty("xterm-256color", "Ghostty"));
-    assert!(!is_ghostty("xterm-256color", ""));
-    assert!(!is_ghostty("xterm", "not-ghostty"));
+    assert!(is_ghostty_or_rio("xterm-ghostty", ""));
+    assert!(is_ghostty_or_rio("xterm-256color", "Ghostty"));
+    assert!(!is_ghostty_or_rio("xterm-256color", ""));
+    assert!(!is_ghostty_or_rio("xterm", "not-ghostty"));
+}
+
+#[test]
+fn rio_detection_accepts_either_terminal_identifier() {
+    assert!(is_ghostty_or_rio("rio", ""));
+    assert!(is_ghostty_or_rio("xterm-256color", "Rio"));
+    assert!(!is_ghostty_or_rio("xterm", "trio"));
 }

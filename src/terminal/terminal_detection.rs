@@ -4,15 +4,19 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub(crate) fn looks_like_ghostty() -> bool {
-    is_ghostty(
-        &env::var("TERM").unwrap_or_default(),
-        &env::var("TERM_PROGRAM").unwrap_or_default(),
-    )
+pub(crate) fn is_supported_terminal() -> bool {
+    looks_like_kitty()
+        || is_ghostty_or_rio(
+            &env::var("TERM").unwrap_or_default(),
+            &env::var("TERM_PROGRAM").unwrap_or_default(),
+        )
 }
 
-fn is_ghostty(term: &str, program: &str) -> bool {
-    term.eq_ignore_ascii_case("xterm-ghostty") || program.eq_ignore_ascii_case("ghostty")
+fn is_ghostty_or_rio(term: &str, program: &str) -> bool {
+    term.eq_ignore_ascii_case("xterm-ghostty")
+        || program.eq_ignore_ascii_case("ghostty")
+        || term.eq_ignore_ascii_case("rio")
+        || program.eq_ignore_ascii_case("rio")
 }
 
 pub(crate) fn looks_like_kitty() -> bool {

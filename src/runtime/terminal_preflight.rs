@@ -1,9 +1,9 @@
 use anyhow::{Result, bail};
 
-use crate::terminal::{enable_tmux_passthrough, inside_tmux, looks_like_ghostty, looks_like_kitty};
+use crate::terminal::{enable_tmux_passthrough, inside_tmux, is_supported_terminal};
 
 pub(super) fn require_supported_terminal(force: bool) -> Result<()> {
-    if !force && !looks_like_kitty() && !looks_like_ghostty() {
+    if !force && !is_supported_terminal() {
         bail!(
             "Unrecognized terminal. Pass --force to bypass detection if it supports the Kitty graphics protocol."
         );
