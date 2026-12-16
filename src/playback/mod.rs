@@ -9,7 +9,6 @@ mod engine;
 mod home;
 mod interaction;
 mod layout;
-pub(crate) use home::run as run_media_drop_launcher;
 mod metadata;
 mod options;
 mod pointer;
@@ -22,7 +21,7 @@ mod tracks;
 mod ui;
 mod view;
 
-pub(crate) use startup::play;
+pub(crate) use startup::run;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PlaybackOptions {

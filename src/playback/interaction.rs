@@ -127,6 +127,9 @@ impl<W: Write> InteractionContext<'_, W> {
             PlaybackCommand::QuitWithoutSaving => {
                 return Ok(Some(PlaybackOutcome::QuitWithoutSaving));
             }
+            PlaybackCommand::ReturnToLauncher => {
+                return Ok(Some(PlaybackOutcome::ReturnToLauncher));
+            }
             _ => {}
         }
         if self.ui.help_visible {
@@ -169,10 +172,6 @@ impl<W: Write> InteractionContext<'_, W> {
         }
 
         match command {
-            PlaybackCommand::Quit => return Ok(Some(PlaybackOutcome::Quit)),
-            PlaybackCommand::QuitWithoutSaving => {
-                return Ok(Some(PlaybackOutcome::QuitWithoutSaving));
-            }
             PlaybackCommand::TogglePause => {
                 self.toggle_pause(input_at);
             }
@@ -321,7 +320,11 @@ impl<W: Write> InteractionContext<'_, W> {
             PlaybackCommand::ConfirmPicker => self.confirm_open_picker(input_at)?,
             PlaybackCommand::PlaylistFirst | PlaybackCommand::PlaylistLast => {}
             PlaybackCommand::OpenFile => return self.choose_file(input_at),
-            PlaybackCommand::None | PlaybackCommand::ToggleOptions => {}
+            PlaybackCommand::None
+            | PlaybackCommand::ToggleOptions
+            | PlaybackCommand::Quit
+            | PlaybackCommand::QuitWithoutSaving
+            | PlaybackCommand::ReturnToLauncher => {}
         }
         Ok(None)
     }

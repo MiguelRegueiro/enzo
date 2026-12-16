@@ -3,8 +3,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 
 use crate::{
-    cli::Options, font::FontSystem, playback, playback::run_media_drop_launcher,
-    resume::ResumeTracker, terminal::TerminalGuard,
+    cli::Options, font::FontSystem, playback, resume::ResumeTracker, terminal::TerminalGuard,
 };
 
 use super::{
@@ -43,15 +42,11 @@ pub(super) fn execute(options: Options) -> Result<()> {
             .map(Arc::from),
     };
 
-    if let Some(path) = options.path {
-        let _terminal = TerminalGuard::enter()?;
-        playback::play(
-            path,
-            options.sub_file.as_deref(),
-            playback_options,
-            &font_system,
-        )
-    } else {
-        run_media_drop_launcher(options.sub_file.as_deref(), playback_options, &font_system)
-    }
+    let _terminal = TerminalGuard::enter()?;
+    playback::run(
+        options.path,
+        options.sub_file.as_deref(),
+        playback_options,
+        &font_system,
+    )
 }

@@ -12,7 +12,7 @@ use crate::{
     },
     resume::history,
     terminal::{
-        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, PixelFormat, TerminalGuard,
+        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, PixelFormat,
         clear_screen_and_images, write_kitty_frame,
     },
 };
@@ -20,17 +20,15 @@ use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, MouseButton, MouseEventKind};
 use std::{
     io::{self, BufWriter, Write},
-    path::Path,
+    path::PathBuf,
     sync::mpsc,
     time::{Duration, Instant},
 };
 
-pub(crate) fn run(
-    sub_file: Option<&Path>,
-    mut options: PlaybackOptions,
+pub(super) fn select_media(
+    options: &mut PlaybackOptions,
     fonts: &FontSystem,
-) -> Result<()> {
-    let _terminal = TerminalGuard::enter()?;
+) -> Result<Option<PathBuf>> {
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
     let mut status = None;
@@ -76,7 +74,7 @@ pub(crate) fn run(
     clear_screen_and_images(&mut out)?;
     let path = loop {
         if crate::runtime::shutdown_requested() {
-            return Ok(());
+            return Ok(None);
         }
         for (path, image) in rx.try_iter() {
             if let Some(e) = entries.iter_mut().find(|e| e.path == path) {
@@ -162,7 +160,7 @@ pub(crate) fn run(
                     if let Some(input) = options_input(&k) {
                         dirty = true;
                         if menu.input(input).is_some() {
-                            return Ok(());
+                            return Ok(None);
                         }
                     }
                     continue;
@@ -249,14 +247,14 @@ pub(crate) fn run(
                     help = None;
                     dirty = true;
                 }
-                KeyCode::Char('q') => return Ok(()),
+                KeyCode::Char('q') => return Ok(None),
                 _ => {}
             }
             continue;
         }
         let last = entries.len().saturating_sub(1);
         match code {
-            KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
+            KeyCode::Char('q') | KeyCode::Esc => return Ok(None),
             KeyCode::Char('?') => help = Some(0),
             KeyCode::Char('S') => menu.open(),
             KeyCode::PageUp => selected = selected.saturating_sub(home.visible),
@@ -293,7 +291,6 @@ pub(crate) fn run(
     };
     clear_screen_and_images(&mut out)?;
     out.flush()?;
-    drop(out);
     options.accent_color = menu.color;
     options.custom_accent_color = menu.custom_color;
     options.ui_scale = menu.ui_scale;
@@ -302,5 +299,5 @@ pub(crate) fn run(
     options.hardware_acceleration = menu.hardware_acceleration;
     options.playback_controls_autohide = menu.playback_controls_autohide;
     options.custom_playback_controls_autohide = menu.custom_playback_controls_autohide;
-    super::play(path, sub_file, options, fonts)
+    Ok(Some(path))
 }

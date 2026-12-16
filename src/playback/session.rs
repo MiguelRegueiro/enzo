@@ -70,6 +70,7 @@ pub(super) struct PlaybackSession<'fonts, W: Write> {
 pub(super) enum PlaybackOutcome {
     Quit,
     QuitWithoutSaving,
+    ReturnToLauncher,
     Completed,
     Interrupted,
     Switch(PlaylistStep),
@@ -84,13 +85,15 @@ pub(super) struct PlaybackSessionResult {
     pub(super) background_blur: u8,
     pub(super) hardware_acceleration: crate::config::Acceleration,
     pub(super) playback_controls_autohide: u16,
+    pub(super) custom_accent_color: Option<[u8; 3]>,
+    pub(super) custom_playback_controls_autohide: Option<u16>,
     pub(super) outcome: PlaybackOutcome,
     pub(super) carryover: PlaybackCarryover,
 }
 
 impl PlaybackOutcome {
     fn carryover_paused(&self, paused: bool) -> bool {
-        !matches!(self, Self::SelectPlaylistEntry(_)) && paused
+        !matches!(self, Self::SelectPlaylistEntry(_) | Self::ReturnToLauncher) && paused
     }
 
     fn clears_resume(&self) -> bool {
@@ -210,6 +213,9 @@ impl<W: Write> PlaybackSession<'_, W> {
         let background_blur = session.ui.options.background_blur;
         let hardware_acceleration = session.ui.options.hardware_acceleration;
         let playback_controls_autohide = session.ui.options.playback_controls_autohide;
+        let custom_accent_color = session.ui.options.custom_color;
+        let custom_playback_controls_autohide =
+            session.ui.options.custom_playback_controls_autohide;
         let carryover = session.finish(&playback_outcome)?;
         Ok(PlaybackSessionResult {
             accent_color,
@@ -218,6 +224,8 @@ impl<W: Write> PlaybackSession<'_, W> {
             background_blur,
             hardware_acceleration,
             playback_controls_autohide,
+            custom_accent_color,
+            custom_playback_controls_autohide,
             outcome: playback_outcome,
             carryover,
         })
@@ -563,8 +571,6 @@ impl<W: Write> PlaybackSession<'_, W> {
             volume_percent: self.engine.volume_percent,
             volume_max: self.engine.volume_max,
             media_info_pinned: self.ui.media_info.pinned(),
-            custom_accent_color: self.ui.options.custom_color,
-            custom_playback_controls_autohide: self.ui.options.custom_playback_controls_autohide,
         };
         if outcome.skips_resume_save() {
             self.resume.finish_without_saving();
@@ -578,6 +584,7 @@ impl<W: Write> PlaybackSession<'_, W> {
             self.resume
                 .finish_video(
                     outcome.clears_resume(),
+                    matches!(outcome, PlaybackOutcome::ReturnToLauncher),
                     frame,
                     target.width as usize,
                     target.height as usize,

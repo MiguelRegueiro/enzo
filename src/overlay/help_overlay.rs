@@ -83,6 +83,10 @@ const HELP_SECTIONS: &[HelpSection] = &[
                 action: "Choose file",
             },
             HelpRow {
+                key: "w",
+                action: "Recently watched",
+            },
+            HelpRow {
                 key: "q",
                 action: "Quit",
             },

@@ -10,7 +10,7 @@ use crate::{
     audio::AudioPlayer,
     font::FontSystem,
     overlay::MediaInfo,
-    playlist::{Playlist, PlaylistControls, PlaylistStep, PlaylistView},
+    playlist::{Playlist, PlaylistControls, PlaylistStep, PlaylistView, same_path},
     resume::ResumeTracker,
     subtitle::SubtitleTrack,
     video::probe_video,
@@ -20,6 +20,7 @@ use super::{
     PlaybackOptions,
     carryover::PlaybackCarryover,
     engine::PlaybackEngine,
+    home,
     layout::terminal_target_and_canvas,
     metadata::file_info_summary,
     options::OptionsMenu,
@@ -27,19 +28,28 @@ use super::{
         restore_subtitle_selection, resume_available, sync_resume_audio, sync_resume_subtitle,
     },
     seek::{PendingSeek, SeekCoordinator},
-    session::{PlaybackSession, PlaybackSessionInit},
+    session::{PlaybackOutcome, PlaybackSession, PlaybackSessionInit},
     subtitles::{SubtitleCatalog, initial_external_subtitle_paths, load_initial_subtitle_tracks},
     tracks::AudioCatalog,
     ui::{PlaybackUi, resolve_media_title},
     view::PlaybackView,
 };
 
-pub(crate) fn play(
-    path: PathBuf,
+pub(crate) fn run(
+    path: Option<PathBuf>,
     sub_file: Option<&Path>,
     mut options: PlaybackOptions,
     font_system: &FontSystem,
 ) -> Result<()> {
+    let path = match path {
+        Some(path) => path,
+        None => {
+            let Some(path) = home::select_media(&mut options, font_system)? else {
+                return Ok(());
+            };
+            path
+        }
+    };
     let mut playlist = Playlist::from_opened_path(path);
     let mut carryover = PlaybackCarryover::new(options.volume_max);
     let mut recover_paths = options.resume_enabled;
@@ -47,12 +57,10 @@ pub(crate) fn play(
     loop {
         let playlist_view = playlist.view();
         let playlist_controls = playlist_view.controls;
-        let entry_sub_file = (playlist.current() == initial_path)
-            .then_some(sub_file)
-            .flatten();
-        let entry_media_title = force_media_title_for_entry(
+        let (entry_sub_file, entry_media_title) = media_overrides_for_entry(
             playlist.current(),
             &initial_path,
+            sub_file,
             options.force_media_title.as_deref(),
         );
         let result = play_current(
@@ -64,40 +72,43 @@ pub(crate) fn play(
             &options,
             font_system,
         )?;
-        if recover_paths
-            && !matches!(
-                result.outcome,
-                super::session::PlaybackOutcome::QuitWithoutSaving
-            )
-        {
+        if recover_paths && result.outcome != PlaybackOutcome::QuitWithoutSaving {
             crate::resume::history::recover_playlist(playlist.paths());
             recover_paths = false;
         }
         carryover = result.carryover;
         options.accent_color = result.accent_color;
+        options.custom_accent_color = result.custom_accent_color;
         options.ui_scale = result.ui_scale;
         options.panel_opacity = result.panel_opacity;
         options.background_blur = result.background_blur;
         options.hardware_acceleration = result.hardware_acceleration;
         options.playback_controls_autohide = result.playback_controls_autohide;
-        let change = match result.outcome {
-            super::session::PlaybackOutcome::OpenFile(path) => {
-                playlist = Playlist::from_opened_path(path);
-                recover_paths = options.resume_enabled;
+        options.custom_playback_controls_autohide = result.custom_playback_controls_autohide;
+        let next_path = match result.outcome {
+            PlaybackOutcome::ReturnToLauncher => home::select_media(&mut options, font_system)?,
+            PlaybackOutcome::OpenFile(path) => Some(path),
+            outcome => {
+                let Some(change) =
+                    next_playlist_change(outcome, playlist_controls, options.autoplay_next)
+                else {
+                    return Ok(());
+                };
+                let changed = match change {
+                    PlaylistChange::Step(step) => playlist.step(step),
+                    PlaylistChange::Select(index) => playlist.select(index),
+                };
+                if changed.is_none() {
+                    return Ok(());
+                }
                 continue;
             }
-            outcome => next_playlist_change(outcome, playlist_controls, options.autoplay_next),
         };
-        let Some(change) = change else {
+        let Some(path) = next_path else {
             return Ok(());
         };
-        let changed = match change {
-            PlaylistChange::Step(step) => playlist.step(step),
-            PlaylistChange::Select(index) => playlist.select(index),
-        };
-        if changed.is_none() {
-            return Ok(());
-        }
+        playlist = Playlist::from_opened_path(path);
+        recover_paths = options.resume_enabled;
     }
 }
 
@@ -190,14 +201,7 @@ fn play_current(
         options.config_path.clone(),
     );
     options_menu.hardware_acceleration = options.hardware_acceleration;
-    options_menu.custom_color = carryover
-        .custom_accent_color
-        .or(options_menu.custom_color)
-        .or(options.custom_accent_color);
-    options_menu.custom_playback_controls_autohide = carryover
-        .custom_playback_controls_autohide
-        .or(options_menu.custom_playback_controls_autohide)
-        .or(options.custom_playback_controls_autohide);
+    options_menu.custom_color = options.custom_accent_color.or(options_menu.custom_color);
     let ui = PlaybackUi::new(
         resolve_media_title(&path, force_media_title),
         media_info,
@@ -241,28 +245,31 @@ enum PlaylistChange {
 }
 
 fn next_playlist_change(
-    outcome: super::session::PlaybackOutcome,
+    outcome: PlaybackOutcome,
     controls: PlaylistControls,
     autoplay_next: bool,
 ) -> Option<PlaylistChange> {
     match outcome {
-        super::session::PlaybackOutcome::Switch(step) => Some(PlaylistChange::Step(step)),
-        super::session::PlaybackOutcome::SelectPlaylistEntry(index) => {
-            Some(PlaylistChange::Select(index))
-        }
-        super::session::PlaybackOutcome::Completed if autoplay_next && controls.next_available => {
+        PlaybackOutcome::Switch(step) => Some(PlaylistChange::Step(step)),
+        PlaybackOutcome::SelectPlaylistEntry(index) => Some(PlaylistChange::Select(index)),
+        PlaybackOutcome::Completed if autoplay_next && controls.next_available => {
             Some(PlaylistChange::Step(PlaylistStep::Next))
         }
         _ => None,
     }
 }
 
-fn force_media_title_for_entry<'a>(
+fn media_overrides_for_entry<'a>(
     current: &Path,
     initial: &Path,
-    forced: Option<&'a str>,
-) -> Option<&'a str> {
-    (current == initial).then_some(forced).flatten()
+    subtitle: Option<&'a Path>,
+    title: Option<&'a str>,
+) -> (Option<&'a Path>, Option<&'a str>) {
+    if (subtitle.is_some() || title.is_some()) && same_path(current, initial) {
+        (subtitle, title)
+    } else {
+        (None, None)
+    }
 }
 
 #[cfg(test)]

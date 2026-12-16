@@ -1004,6 +1004,52 @@ fn test_dir(name: &str) -> TestDir {
 }
 
 #[test]
+fn returning_to_launcher_records_early_playback_without_a_thumbnail() {
+    let temp = test_dir("launcher-early-return");
+    let store = ResumeStore::new(temp.join("watch_later"));
+    let older_media = temp.join("older.mkv");
+    let media = temp.join("current.mkv");
+    fs::write(&older_media, b"older video").unwrap();
+    fs::write(&media, b"current video").unwrap();
+    let duration = Some(Duration::from_secs(100));
+    let older = MediaIdentity::for_path(&older_media, duration, true);
+    let mut record = ResumeRecord::from_state(&older, playback_state(24));
+    record.played_ms = Some(1);
+    store
+        .write_record(
+            &record_name_for_path_key(&older.path_key),
+            &record,
+            Durability::Final,
+        )
+        .unwrap();
+    let canonical_media = media.canonicalize().unwrap();
+    for (position, expected) in [(0, None), (2, Some(Duration::from_secs(2)))] {
+        let identity = MediaIdentity::for_path(&media, duration, false);
+        let mut tracker = ResumeTracker {
+            store: Some(store.clone()),
+            record_name: record_name_for_path_key(&identity.path_key),
+            identity,
+            loaded_record_name: None,
+            restored: None,
+            state: playback_state(position),
+            last_saved_state: None,
+            last_checkpoint_at: Instant::now(),
+            last_error: None,
+            finished: false,
+        };
+        tracker.finish_video(false, true, &[], 0, 0).unwrap();
+        let entries = super::history::recent(&store).unwrap();
+        assert_eq!(entries[0].path, canonical_media);
+        assert_eq!(entries[0].position, position);
+        assert!(!entries[0].watched);
+        assert_eq!(
+            resume_position(loaded_position(&store, &media), duration),
+            expected
+        );
+    }
+}
+
+#[test]
 fn launcher_reads_resume_progress_and_hiding_preserves_it() {
     let temp = test_dir("launcher-progress");
     let store = ResumeStore::new(temp.join("watch_later"));

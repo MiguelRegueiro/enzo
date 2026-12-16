@@ -150,6 +150,7 @@ impl ResumeTracker {
     pub(crate) fn finish_video(
         &mut self,
         completed: bool,
+        returning_to_launcher: bool,
         frame: &[u8],
         width: usize,
         height: usize,
@@ -157,24 +158,22 @@ impl ResumeTracker {
         let Some(store) = self.store.clone() else {
             return Ok(());
         };
-        if !frame.is_empty() && self.identity.fingerprint_path.is_some() {
-            // A history-only record must never resume or restore old track selections.
-            if completed
-                || self.state.position < MINIMUM_RESUME_POSITION
-                || resume_position(self.state.position, self.identity.duration).is_none()
-            {
-                self.write_state(
-                    &store,
-                    ResumePlaybackState::new(),
-                    completed,
-                    Durability::Final,
-                )?;
-                self.finished = true;
+        if self.identity.fingerprint_path.is_some() && (returning_to_launcher || !frame.is_empty())
+        {
+            let can_resume = !completed
+                && (returning_to_launcher || self.state.position >= MINIMUM_RESUME_POSITION)
+                && resume_position(self.state.position, self.identity.duration).is_some();
+            let state = if can_resume {
+                self.state.clone()
             } else {
-                self.save_now()?;
-            }
+                ResumePlaybackState::new()
+            };
+            self.write_state(&store, state, completed, Durability::Final)?;
+            self.finished = true;
             // Cache failures must not prevent a successful resume save.
-            let _ = super::history::thumbnail(&store, &self.record_name, frame, width, height);
+            if !frame.is_empty() {
+                let _ = super::history::thumbnail(&store, &self.record_name, frame, width, height);
+            }
         } else if completed {
             self.finished = true;
             self.remove_saved_records(&store, Durability::Final)?;

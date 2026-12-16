@@ -90,6 +90,8 @@ Flags:
 
 Run `enzo` without a video to see the last 50 local videos. Use ↑/↓ or `j`/`k` and Enter, click a row, or drop a file or URL. Press `?` for launcher shortcuts or `o` for the XDG desktop file chooser.
 
+Press `w` during playback or while paused to save your position and return to Recently watched. The video you just left is selected first, ready to resume with Enter.
+
 The launcher uses your terminal background and configured panel opacity. When the list overflows, a scrollbar and position counter show where you are. Completed videos replay from the beginning. Press `Delete` to remove an entry and its thumbnail while keeping the file and resume position.
 
 Enzo saves the local path, last-watched time, and completion status in the existing resume record. Older records appear as Enzo matches files in folders you play. URLs stay out of the list.
@@ -138,6 +140,7 @@ Hardware decoding depends on the driver, device and codec. Enzo falls back to so
 - `i` shows media information; `I` pins or unpins it
 - `p` opens the playlist menu
 - `o` opens a file and `S` opens Settings
+- `w` saves your position and returns to Recently watched
 - Page Up / Page Down play the previous/next video in the same folder
 - `?` toggles help; Esc closes open panels
 - Left/right arrows seek by 5 seconds

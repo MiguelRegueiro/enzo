@@ -1,5 +1,4 @@
 use super::*;
-use crate::playback::session::PlaybackOutcome;
 use crate::playlist::PlaylistStep;
 
 #[test]
@@ -60,16 +59,18 @@ fn choosing_a_file_is_not_a_playlist_navigation() {
 }
 
 #[test]
-fn forced_media_title_only_applies_to_the_initial_playlist_entry() {
+fn media_overrides_only_apply_to_the_initial_media() {
     let initial = Path::new("/videos/Episode 1.mkv");
     let sibling = Path::new("/videos/Episode 2.mkv");
+    let subtitle = Some(Path::new("/videos/Episode 1.srt"));
+    let title = Some("Custom title");
 
     assert_eq!(
-        force_media_title_for_entry(initial, initial, Some("Custom title")),
-        Some("Custom title")
+        media_overrides_for_entry(initial, initial, subtitle, title),
+        (subtitle, title)
     );
     assert_eq!(
-        force_media_title_for_entry(sibling, initial, Some("Custom title")),
-        None
+        media_overrides_for_entry(sibling, initial, subtitle, title),
+        (None, None)
     );
 }
