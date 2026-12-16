@@ -70,7 +70,7 @@ pub(super) struct PlaybackSession<'fonts, W: Write> {
 pub(super) enum PlaybackOutcome {
     Quit,
     QuitWithoutSaving,
-    ReturnToLauncher,
+    ReturnToRecentlyWatched,
     Completed,
     Interrupted,
     Switch(PlaylistStep),
@@ -93,7 +93,10 @@ pub(super) struct PlaybackSessionResult {
 
 impl PlaybackOutcome {
     fn carryover_paused(&self, paused: bool) -> bool {
-        !matches!(self, Self::SelectPlaylistEntry(_) | Self::ReturnToLauncher) && paused
+        !matches!(
+            self,
+            Self::SelectPlaylistEntry(_) | Self::ReturnToRecentlyWatched
+        ) && paused
     }
 
     fn clears_resume(&self) -> bool {
@@ -584,7 +587,7 @@ impl<W: Write> PlaybackSession<'_, W> {
             self.resume
                 .finish_video(
                     outcome.clears_resume(),
-                    matches!(outcome, PlaybackOutcome::ReturnToLauncher),
+                    matches!(outcome, PlaybackOutcome::ReturnToRecentlyWatched),
                     frame,
                     target.width as usize,
                     target.height as usize,

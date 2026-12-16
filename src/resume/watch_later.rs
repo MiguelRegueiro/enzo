@@ -150,7 +150,7 @@ impl ResumeTracker {
     pub(crate) fn finish_video(
         &mut self,
         completed: bool,
-        returning_to_launcher: bool,
+        returning_to_recently_watched: bool,
         frame: &[u8],
         width: usize,
         height: usize,
@@ -158,10 +158,12 @@ impl ResumeTracker {
         let Some(store) = self.store.clone() else {
             return Ok(());
         };
-        if self.identity.fingerprint_path.is_some() && (returning_to_launcher || !frame.is_empty())
+        if self.identity.fingerprint_path.is_some()
+            && (returning_to_recently_watched || !frame.is_empty())
         {
             let can_resume = !completed
-                && (returning_to_launcher || self.state.position >= MINIMUM_RESUME_POSITION)
+                && (returning_to_recently_watched
+                    || self.state.position >= MINIMUM_RESUME_POSITION)
                 && resume_position(self.state.position, self.identity.duration).is_some();
             let state = if can_resume {
                 self.state.clone()

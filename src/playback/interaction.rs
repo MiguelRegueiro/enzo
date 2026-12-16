@@ -127,8 +127,8 @@ impl<W: Write> InteractionContext<'_, W> {
             PlaybackCommand::QuitWithoutSaving => {
                 return Ok(Some(PlaybackOutcome::QuitWithoutSaving));
             }
-            PlaybackCommand::ReturnToLauncher => {
-                return Ok(Some(PlaybackOutcome::ReturnToLauncher));
+            PlaybackCommand::ReturnToRecentlyWatched => {
+                return Ok(Some(PlaybackOutcome::ReturnToRecentlyWatched));
             }
             _ => {}
         }
@@ -324,7 +324,7 @@ impl<W: Write> InteractionContext<'_, W> {
             | PlaybackCommand::ToggleOptions
             | PlaybackCommand::Quit
             | PlaybackCommand::QuitWithoutSaving
-            | PlaybackCommand::ReturnToLauncher => {}
+            | PlaybackCommand::ReturnToRecentlyWatched => {}
         }
         Ok(None)
     }

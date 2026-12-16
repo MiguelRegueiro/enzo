@@ -119,7 +119,7 @@ fn playback_keys_map_to_commands() {
 fn plain_w_returns_to_recently_watched() {
     assert_eq!(
         playback_command_for_event(&KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE)),
-        PlaybackCommand::ReturnToLauncher
+        PlaybackCommand::ReturnToRecentlyWatched
     );
     assert_eq!(
         playback_command_for_event(&KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL)),

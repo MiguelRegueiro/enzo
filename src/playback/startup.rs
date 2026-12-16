@@ -20,10 +20,10 @@ use super::{
     PlaybackOptions,
     carryover::PlaybackCarryover,
     engine::PlaybackEngine,
-    home,
     layout::terminal_target_and_canvas,
     metadata::file_info_summary,
     options::OptionsMenu,
+    recently_watched,
     resume_selection::{
         restore_subtitle_selection, resume_available, sync_resume_audio, sync_resume_subtitle,
     },
@@ -44,7 +44,7 @@ pub(crate) fn run(
     let path = match path {
         Some(path) => path,
         None => {
-            let Some(path) = home::select_media(&mut options, font_system)? else {
+            let Some(path) = recently_watched::select_media(&mut options, font_system)? else {
                 return Ok(());
             };
             path
@@ -86,7 +86,9 @@ pub(crate) fn run(
         options.playback_controls_autohide = result.playback_controls_autohide;
         options.custom_playback_controls_autohide = result.custom_playback_controls_autohide;
         let next_path = match result.outcome {
-            PlaybackOutcome::ReturnToLauncher => home::select_media(&mut options, font_system)?,
+            PlaybackOutcome::ReturnToRecentlyWatched => {
+                recently_watched::select_media(&mut options, font_system)?
+            }
             PlaybackOutcome::OpenFile(path) => Some(path),
             outcome => {
                 let Some(change) =

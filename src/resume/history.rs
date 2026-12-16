@@ -137,7 +137,7 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
 }
 
 pub(super) fn hide(store: &ResumeStore, path: &Path) -> io::Result<()> {
-    // Prefer the exact entry shown by the launcher, even if its path has
+    // Prefer the exact entry shown on the Recently watched screen, even if its path has
     // since become a symlink. Resolve aliases when no exact record exists.
     let mut name = key(path);
     let mut record = store.read_record(&name)?;

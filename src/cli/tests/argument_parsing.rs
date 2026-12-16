@@ -26,7 +26,7 @@ fn joins_shell_split_path_parts() {
 }
 
 #[test]
-fn parse_args_accepts_launcher_without_path() {
+fn parse_args_accepts_recently_watched_without_path() {
     let config = run_options(Vec::new());
 
     assert_eq!(config.path, None);

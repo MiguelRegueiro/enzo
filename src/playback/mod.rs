@@ -6,12 +6,12 @@
 
 mod carryover;
 mod engine;
-mod home;
 mod interaction;
 mod layout;
 mod metadata;
 mod options;
 mod pointer;
+mod recently_watched;
 mod resume_selection;
 mod seek;
 mod session;

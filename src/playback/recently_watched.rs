@@ -8,7 +8,7 @@ use crate::{
     media_source::media_path_from_drop_text,
     overlay::{
         OverlayRenderContext,
-        home::{Hit, Home},
+        recently_watched::{Hit, RecentlyWatched},
     },
     resume::history,
     terminal::{
@@ -91,8 +91,9 @@ pub(super) fn select_media(
             terminal_rows: canvas.area.rows,
             scale_percent: canvas.ui_scale_percent(menu.ui_scale),
         };
-        let home = Home::new(context, first, selected, entries.len(), menu.panel_opacity);
-        first = home.first;
+        let screen =
+            RecentlyWatched::new(context, first, selected, entries.len(), menu.panel_opacity);
+        first = screen.first;
         // Drain queued navigation before sending another full terminal image.
         // Bound each batch so sustained input still produces visible updates.
         let batching = if let Some(start) = navigation_started {
@@ -111,7 +112,7 @@ pub(super) fn select_media(
                 cached = None;
             }
             last_draw = Instant::now();
-            let frame = home.draw(
+            let frame = screen.draw(
                 font.as_mut(),
                 &entries,
                 selected,
@@ -203,7 +204,7 @@ pub(super) fn select_media(
                     let Some(p) = canvas_position(m.column, m.row, canvas) else {
                         continue;
                     };
-                    match home.hit(p, menu.state.as_ref(), font.as_mut(), entries.len()) {
+                    match screen.hit(p, menu.state.as_ref(), font.as_mut(), entries.len()) {
                         Some(Hit::Menu(action)) => {
                             menu.action(action);
                             dirty = true;
@@ -257,8 +258,8 @@ pub(super) fn select_media(
             KeyCode::Char('q') | KeyCode::Esc => return Ok(None),
             KeyCode::Char('?') => help = Some(0),
             KeyCode::Char('S') => menu.open(),
-            KeyCode::PageUp => selected = selected.saturating_sub(home.visible),
-            KeyCode::PageDown => selected = (selected + home.visible).min(last),
+            KeyCode::PageUp => selected = selected.saturating_sub(screen.visible),
+            KeyCode::PageDown => selected = (selected + screen.visible).min(last),
             KeyCode::Home => selected = 0,
             KeyCode::End => selected = last,
             KeyCode::Delete if !entries.is_empty() => {

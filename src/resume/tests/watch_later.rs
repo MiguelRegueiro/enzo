@@ -1004,8 +1004,8 @@ fn test_dir(name: &str) -> TestDir {
 }
 
 #[test]
-fn returning_to_launcher_records_early_playback_without_a_thumbnail() {
-    let temp = test_dir("launcher-early-return");
+fn returning_to_recently_watched_records_early_playback_without_a_thumbnail() {
+    let temp = test_dir("recently-watched-early-return");
     let store = ResumeStore::new(temp.join("watch_later"));
     let older_media = temp.join("older.mkv");
     let media = temp.join("current.mkv");
@@ -1050,8 +1050,8 @@ fn returning_to_launcher_records_early_playback_without_a_thumbnail() {
 }
 
 #[test]
-fn launcher_reads_resume_progress_and_hiding_preserves_it() {
-    let temp = test_dir("launcher-progress");
+fn recently_watched_reads_resume_progress_and_hiding_preserves_it() {
+    let temp = test_dir("recently-watched-progress");
     let store = ResumeStore::new(temp.join("watch_later"));
     let alias = temp.join("alias");
     std::os::unix::fs::symlink(temp.canonicalize().unwrap(), &alias).unwrap();
@@ -1081,7 +1081,7 @@ fn launcher_reads_resume_progress_and_hiding_preserves_it() {
 
 #[test]
 fn migration_preserves_existing_resume_position() {
-    let temp = test_dir("launcher-migrate");
+    let temp = test_dir("recently-watched-migrate");
     let store = ResumeStore::new(temp.join("watch_later"));
     let alias = temp.join("alias");
     std::os::unix::fs::symlink(temp.canonicalize().unwrap(), &alias).unwrap();
@@ -1126,7 +1126,7 @@ fn migration_preserves_existing_resume_position() {
 }
 
 #[test]
-fn direct_playback_bounds_thumbnail_cache_without_opening_launcher() {
+fn direct_playback_bounds_thumbnail_cache_without_opening_recently_watched() {
     let temp = test_dir("thumbnail-limit");
     let store = ResumeStore::new(temp.join("watch_later"));
     store.create_dir().unwrap();

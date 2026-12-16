@@ -26,7 +26,7 @@ pub(crate) struct ListFrame {
     count: usize,
 }
 
-pub(crate) struct Home {
+pub(crate) struct RecentlyWatched {
     pub context: OverlayRenderContext,
     pub first: usize,
     pub visible: usize,
@@ -37,7 +37,7 @@ pub(crate) struct Home {
     top: u32,
     pitch: u32,
 }
-impl Home {
+impl RecentlyWatched {
     pub fn new(
         c: OverlayRenderContext,
         first: usize,
@@ -378,7 +378,7 @@ impl Home {
                 );
             }
             if let Some((offset, blur)) = help.as_mut() {
-                super::help_overlay::draw_home_help(
+                super::help_overlay::draw_recently_watched_help(
                     font.as_deref_mut(),
                     &mut frame,
                     c,
@@ -477,7 +477,7 @@ mod tests {
     use super::*;
     #[test]
     fn selected_card_keeps_left_margin_transparent() {
-        let home = Home::new(
+        let screen = RecentlyWatched::new(
             OverlayRenderContext {
                 width: 640,
                 height: 380,
@@ -498,12 +498,12 @@ mod tests {
             timestamp: 0,
             image: vec![],
         };
-        let pixels = home
+        let pixels = screen
             .draw(None, &[entry], 0, [255, 0, 0], None, None, None, None)
             .pixels;
-        let bottom = home.top + home.pitch - home.unit / 3;
-        for y in home.top..bottom {
-            assert!((0..home.left).all(|x| pixels[((y * 640 + x) * 4 + 3) as usize] == 0));
+        let bottom = screen.top + screen.pitch - screen.unit / 3;
+        for y in screen.top..bottom {
+            assert!((0..screen.left).all(|x| pixels[((y * 640 + x) * 4 + 3) as usize] == 0));
         }
     }
     #[test]
@@ -528,10 +528,10 @@ mod tests {
         let mut previous = None;
         let mut first = 0;
         for selected in [0, 1, 3, 4, 8, 7, 5, 0] {
-            let home = Home::new(context, first, selected, entries.len(), 70);
-            first = home.first;
+            let screen = RecentlyWatched::new(context, first, selected, entries.len(), 70);
+            first = screen.first;
             let draw = |cached| {
-                home.draw(
+                screen.draw(
                     None,
                     &entries,
                     selected,
@@ -557,9 +557,12 @@ mod tests {
             terminal_rows: 24,
             scale_percent: 100,
         };
-        let home = Home::new(context, 41, 42, 43, 70);
-        assert_eq!(home.first + home.visible, 43);
-        assert_eq!(Home::new(context, home.first, 1, 2, 70).first, 0);
+        let screen = RecentlyWatched::new(context, 41, 42, 43, 70);
+        assert_eq!(screen.first + screen.visible, 43);
+        assert_eq!(
+            RecentlyWatched::new(context, screen.first, 1, 2, 70).first,
+            0
+        );
     }
     #[test]
     fn selection_remains_visible_after_resize() {
@@ -571,11 +574,15 @@ mod tests {
                 terminal_rows: 24,
                 scale_percent: 100,
             };
-            let home = Home::new(context, 0, 49, 50, 70);
-            assert!((home.first..home.first + home.visible).contains(&49));
-            assert_eq!(Home::new(context, home.first, 0, 50, 70).first, 0);
+            let screen = RecentlyWatched::new(context, 0, 49, 50, 70);
+            assert!((screen.first..screen.first + screen.visible).contains(&49));
             assert_eq!(
-                home.draw(None, &[], 0, [255, 0, 0], None, None, None, None)
+                RecentlyWatched::new(context, screen.first, 0, 50, 70).first,
+                0
+            );
+            assert_eq!(
+                screen
+                    .draw(None, &[], 0, [255, 0, 0], None, None, None, None)
                     .pixels
                     .len(),
                 (width * height * 4) as usize

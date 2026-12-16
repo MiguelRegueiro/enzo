@@ -11,7 +11,7 @@ Terminal video player with a graphical interface.
 - **Audio** — synchronized playback with volume, mute, and track selection
 - **Subtitles** — external and embedded text or bitmap tracks with automatic sidecar detection
 - **Resume** — restores position and selected tracks for seekable media
-- **Input** — mouse and keyboard controls, plus a recently watched launcher with thumbnails
+- **Input** — mouse and keyboard controls, plus a Recently watched screen with thumbnails
 
 ## Requirements
 
@@ -88,11 +88,11 @@ Flags:
 
 ## Recently watched
 
-Run `enzo` without a video to see the last 50 local videos. Use ↑/↓ or `j`/`k` and Enter, click a row, or drop a file or URL. Press `?` for launcher shortcuts or `o` for the XDG desktop file chooser.
+Run `enzo` without a video to see the last 50 local videos. Use ↑/↓ or `j`/`k` and Enter, click a row, or drop a file or URL. Press `?` for keyboard shortcuts or `o` for the XDG desktop file chooser.
 
 Press `w` during playback or while paused to save your position and return to Recently watched. The video you just left is selected first, ready to resume with Enter.
 
-The launcher uses your terminal background and configured panel opacity. When the list overflows, a scrollbar and position counter show where you are. Completed videos replay from the beginning. Press `Delete` to remove an entry and its thumbnail while keeping the file and resume position.
+The Recently watched screen uses your terminal background and configured panel opacity. When the list overflows, a scrollbar and position counter show where you are. Completed videos replay from the beginning. Press `Delete` to remove an entry and its thumbnail while keeping the file and resume position.
 
 Enzo saves the local path, last-watched time, and completion status in the existing resume record. Older records appear as Enzo matches files in folders you play. URLs stay out of the list.
 
@@ -130,7 +130,7 @@ Hardware decoding depends on the driver, device and codec. Enzo falls back to so
 <details>
 <summary><strong>Controls</strong></summary>
 
-- Drop a file or URL on the launcher to play it
+- Drop a file or URL onto the Recently watched screen to play it
 - Space or right click pauses/resumes playback
 - `9` / `0` or mouse wheel decreases/increases volume by 2%
 - `m` toggles mute

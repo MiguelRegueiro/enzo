@@ -12,7 +12,7 @@ pub(crate) enum PlaybackCommand {
     None,
     Quit,
     QuitWithoutSaving,
-    ReturnToLauncher,
+    ReturnToRecentlyWatched,
     TogglePause,
     ToggleMute,
     ToggleSubtitles,
@@ -170,7 +170,7 @@ fn playback_command_for_event(key: &KeyEvent) -> PlaybackCommand {
     if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c')) {
         PlaybackCommand::CloseTransientUi
     } else if key.code == KeyCode::Char('w') && key.modifiers.is_empty() {
-        PlaybackCommand::ReturnToLauncher
+        PlaybackCommand::ReturnToRecentlyWatched
     } else {
         playback_command_for_key(&key.code)
     }
@@ -231,7 +231,7 @@ pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
                     command,
                     PlaybackCommand::Quit
                         | PlaybackCommand::QuitWithoutSaving
-                        | PlaybackCommand::ReturnToLauncher
+                        | PlaybackCommand::ReturnToRecentlyWatched
                 ) {
                     input.command = command;
                     return Ok(input);

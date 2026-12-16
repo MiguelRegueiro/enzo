@@ -8,7 +8,7 @@ fn only_completed_playback_clears_resume_state() {
     assert!(PlaybackOutcome::Completed.clears_resume());
     assert!(!PlaybackOutcome::Quit.clears_resume());
     assert!(!PlaybackOutcome::QuitWithoutSaving.clears_resume());
-    assert!(!PlaybackOutcome::ReturnToLauncher.clears_resume());
+    assert!(!PlaybackOutcome::ReturnToRecentlyWatched.clears_resume());
     assert!(!PlaybackOutcome::Interrupted.clears_resume());
     assert!(!PlaybackOutcome::Switch(PlaylistStep::Next).clears_resume());
     assert!(!PlaybackOutcome::SelectPlaylistEntry(3).clears_resume());
@@ -20,7 +20,7 @@ fn only_explicit_no_save_quit_skips_resume_save() {
     assert!(!PlaybackOutcome::Completed.skips_resume_save());
     assert!(!PlaybackOutcome::Quit.skips_resume_save());
     assert!(PlaybackOutcome::QuitWithoutSaving.skips_resume_save());
-    assert!(!PlaybackOutcome::ReturnToLauncher.skips_resume_save());
+    assert!(!PlaybackOutcome::ReturnToRecentlyWatched.skips_resume_save());
     assert!(!PlaybackOutcome::Interrupted.skips_resume_save());
     assert!(!PlaybackOutcome::Switch(PlaylistStep::Next).skips_resume_save());
     assert!(!PlaybackOutcome::SelectPlaylistEntry(3).skips_resume_save());
@@ -35,8 +35,8 @@ fn playlist_selection_starts_the_selected_video() {
 }
 
 #[test]
-fn returning_to_launcher_allows_the_next_selection_to_start_playing() {
-    assert!(!PlaybackOutcome::ReturnToLauncher.carryover_paused(true));
+fn returning_to_recently_watched_allows_the_next_selection_to_start_playing() {
+    assert!(!PlaybackOutcome::ReturnToRecentlyWatched.carryover_paused(true));
 }
 
 #[test]

@@ -207,7 +207,7 @@ pub(super) fn draw_help_panel(
     );
 }
 
-const HOME_KEYS: &[(&str, &str)] = &[
+const RECENTLY_WATCHED_KEYS: &[(&str, &str)] = &[
     ("o", "Open file"),
     ("Up/Down  j/k", "Move selection"),
     ("Enter", "Play or open"),
@@ -219,7 +219,7 @@ const HOME_KEYS: &[(&str, &str)] = &[
     ("q", "Quit"),
 ];
 
-pub(super) fn draw_home_help(
+pub(super) fn draw_recently_watched_help(
     mut font: Option<&mut FontRenderer>,
     frame: &mut [u8],
     context: super::OverlayRenderContext,
@@ -235,7 +235,7 @@ pub(super) fn draw_home_help(
         .unwrap_or(7 * scale);
     let mut lines = vec![HelpLine::Section("Shortcuts")];
     lines.extend(
-        HOME_KEYS
+        RECENTLY_WATCHED_KEYS
             .iter()
             .map(|&(key, action)| HelpLine::Row(HelpRow { key, action })),
     );
