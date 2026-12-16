@@ -94,6 +94,7 @@ pub(super) fn draw_media_info_panel(
         ("FILE", info.info.file.to_string()),
         ("DISPLAY", display_info_text(info)),
         ("VIDEO", info.info.video.to_string()),
+        ("DECODER", info.decoder.to_owned()),
     ];
     if !info.info.audio.is_empty() {
         let audio = info

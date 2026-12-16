@@ -12,6 +12,7 @@ fn display_info_describes_output_backend_size_and_measured_rate() {
         display_width: 1280,
         display_height: 720,
         display_paused: false,
+        decoder: "Software",
         display_fps: Some(29.8),
     };
 

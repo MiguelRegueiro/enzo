@@ -78,6 +78,7 @@ pub(crate) fn play(
         options.ui_scale = result.ui_scale;
         options.panel_opacity = result.panel_opacity;
         options.background_blur = result.background_blur;
+        options.hardware_acceleration = result.hardware_acceleration;
         options.playback_controls_autohide = result.playback_controls_autohide;
         let change = match result.outcome {
             super::session::PlaybackOutcome::OpenFile(path) => {
@@ -149,6 +150,7 @@ fn play_current(
         source.has_audio,
         audio.choice(),
         carryover,
+        options.hardware_acceleration,
     )?;
 
     resume.set_position(start_position);
@@ -187,6 +189,7 @@ fn play_current(
         options.custom_playback_controls_autohide,
         options.config_path.clone(),
     );
+    options_menu.hardware_acceleration = options.hardware_acceleration;
     options_menu.custom_color = carryover
         .custom_accent_color
         .or(options_menu.custom_color)

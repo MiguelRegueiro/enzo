@@ -111,6 +111,20 @@ See [`examples/config.toml`](examples/config.toml) for every setting and its def
 
 Press `S` to open Settings. Changes save to the active config file; custom accent colors and auto-hide durations are remembered. Select **UI scale** and use the left and right arrows to resize the playback interface from 50% to 200% in 10-point steps. The default is 100%.
 
+### Hardware acceleration
+
+Enzo defaults to `hardware_acceleration = "auto"`. Press `i` or `I` to see the decoder in use. In **Settings → Hardware acceleration**, choose **Off** for software decoding or select a backend supported by your FFmpeg build. Changes apply when you close Settings for a seekable local file, or when you next open a stream.
+
+| Platform | Automatic selection order |
+|---|---|
+| Linux | VAAPI, then NVDEC if no VAAPI device opens |
+| macOS | VideoToolbox |
+| FreeBSD | VAAPI |
+
+Hardware decoding depends on the driver, device and codec. Enzo falls back to software when acceleration is unavailable and uses software for live or non-seekable inputs. Portable builds with no GPU backends work in software. Use a system FFmpeg build with the relevant backend for acceleration.
+
+`ENZO_DISABLE_HWACCEL=1` forces software decoding and takes precedence over `ENZO_ENABLE_HWACCEL=1`, which forces automatic selection. Set `ENZO_VAAPI_DEVICE` to select a VAAPI render device.
+
 <details>
 <summary><strong>Controls</strong></summary>
 

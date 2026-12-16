@@ -18,6 +18,7 @@ pub(super) const FRAME_GUARD_VALUE: u8 = 0xa5;
 pub(super) struct LatestFrame {
     pub(super) frame: Option<Vec<u8>>,
     pub(super) ready: bool,
+    pub(super) backend: &'static str,
     pub(super) pts: Duration,
     pub(super) seek_generation: i32,
     pub(super) ended: bool,
@@ -77,6 +78,7 @@ pub(super) fn validate_frame_guard(frame: &[u8], frame_len: usize) -> Result<()>
 pub(super) fn store_latest_frame(
     state: &Arc<Mutex<LatestFrame>>,
     frame: Vec<u8>,
+    backend: &'static str,
     pts: Duration,
     seek_generation: &AtomicI32,
     seen_seek_generation: i32,
@@ -99,6 +101,7 @@ pub(super) fn store_latest_frame(
         return frame;
     };
     state.frame = Some(frame);
+    state.backend = backend;
     state.ready = true;
     state.pts = pts;
     state.seek_generation = seen_seek_generation;

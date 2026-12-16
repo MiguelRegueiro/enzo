@@ -65,6 +65,7 @@ pub(crate) fn run(
         options.custom_playback_controls_autohide,
         options.config_path.clone(),
     );
+    menu.hardware_acceleration = options.hardware_acceleration;
     menu.custom_color = options.custom_accent_color.or(menu.custom_color);
     let (mut first, mut selected) = (0, 0);
     let mut help: Option<usize> = None;
@@ -300,6 +301,7 @@ pub(crate) fn run(
     options.ui_scale = menu.ui_scale;
     options.panel_opacity = menu.panel_opacity;
     options.background_blur = menu.background_blur;
+    options.hardware_acceleration = menu.hardware_acceleration;
     options.playback_controls_autohide = menu.playback_controls_autohide;
     options.custom_playback_controls_autohide = menu.custom_playback_controls_autohide;
     super::play(path, sub_file, options, fonts)

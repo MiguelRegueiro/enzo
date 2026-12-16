@@ -82,6 +82,7 @@ pub(super) struct PlaybackSessionResult {
     pub(super) ui_scale: u8,
     pub(super) panel_opacity: u8,
     pub(super) background_blur: u8,
+    pub(super) hardware_acceleration: crate::config::Acceleration,
     pub(super) playback_controls_autohide: u16,
     pub(super) outcome: PlaybackOutcome,
     pub(super) carryover: PlaybackCarryover,
@@ -207,6 +208,7 @@ impl<W: Write> PlaybackSession<'_, W> {
         let ui_scale = session.ui.options.ui_scale;
         let panel_opacity = session.ui.options.panel_opacity;
         let background_blur = session.ui.options.background_blur;
+        let hardware_acceleration = session.ui.options.hardware_acceleration;
         let playback_controls_autohide = session.ui.options.playback_controls_autohide;
         let carryover = session.finish(&playback_outcome)?;
         Ok(PlaybackSessionResult {
@@ -214,6 +216,7 @@ impl<W: Write> PlaybackSession<'_, W> {
             ui_scale,
             panel_opacity,
             background_blur,
+            hardware_acceleration,
             playback_controls_autohide,
             outcome: playback_outcome,
             carryover,
@@ -323,7 +326,13 @@ impl<W: Write> PlaybackSession<'_, W> {
             return Ok(true);
         }
 
-        if current_target != self.view.target {
+        // Apply the final selection once on close. Do not reconnect live
+        // or remote streams just to change a decoder preference.
+        let change_decoder = self.ui.options.state.is_none()
+            && self.engine.acceleration != self.ui.options.hardware_acceleration
+            && self.source.seekable
+            && self.path.is_file();
+        if current_target != self.view.target || change_decoder {
             let interrupted_seek = self.seeking.pending.take();
             let pending_resize_position = self
                 .seeking
@@ -344,6 +353,11 @@ impl<W: Write> PlaybackSession<'_, W> {
                 self.view.target,
                 self.source.fps,
                 resize_position,
+                if change_decoder {
+                    self.ui.options.hardware_acceleration
+                } else {
+                    self.engine.acceleration
+                },
             )?;
             self.seeking.pending = Some(resize_pending_seek(
                 self.engine.video.seek_generation(),

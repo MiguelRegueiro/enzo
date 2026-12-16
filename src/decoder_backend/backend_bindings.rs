@@ -126,11 +126,15 @@ unsafe extern "C" {
 
     pub(crate) fn enzo_decoded_subtitle_track_free(track: *mut EnzoDecodedSubtitleTrack);
 
+    pub(crate) fn enzo_video_backend_supported(backend: c_int) -> c_int;
+    pub(crate) fn enzo_video_decoder_backend(decoder: *const EnzoVideoDecoderOpaque) -> c_int;
+
     pub(crate) fn enzo_video_decoder_open(
         path: *const c_char,
         out_width: c_int,
         out_height: c_int,
         fps: c_double,
+        acceleration: c_int,
         out: *mut *mut EnzoVideoDecoderOpaque,
         err: *mut c_char,
         err_len: usize,

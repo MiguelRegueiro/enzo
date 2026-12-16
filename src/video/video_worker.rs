@@ -302,6 +302,7 @@ pub(super) fn run_video_decode_thread(
         buffer = store_latest_frame(
             &latest_frame,
             buffer,
+            native.backend(),
             pts_duration,
             &seek_generation,
             seen_seek_generation,

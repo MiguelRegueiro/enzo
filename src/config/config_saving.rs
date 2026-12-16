@@ -29,6 +29,20 @@ pub(crate) fn save_accent_color(
     })
 }
 
+pub(crate) fn save_acceleration(path: &Path, mode: super::Acceleration) -> Result<()> {
+    save_config(path, |document| {
+        let key = "hardware_acceleration";
+        let name = mode.label().to_ascii_lowercase();
+        if let Some(existing) = document.get_mut(key).and_then(|item| item.as_value_mut()) {
+            let decor = existing.decor().clone();
+            *existing = Value::from(name);
+            *existing.decor_mut() = decor;
+        } else {
+            document[key] = value(name);
+        }
+    })
+}
+
 pub(crate) fn save_ui_scale(path: &Path, scale: u8) -> Result<()> {
     save_config(path, |document| set_u8(document, "ui_scale", scale))
 }

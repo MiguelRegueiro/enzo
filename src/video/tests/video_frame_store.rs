@@ -11,7 +11,14 @@ fn stale_frame_is_not_published_after_seek_request() {
     let seek_generation = AtomicI32::new(2);
     let frame = vec![7, 8, 9];
 
-    let buffer = store_latest_frame(&state, frame, Duration::from_secs(1), &seek_generation, 1);
+    let buffer = store_latest_frame(
+        &state,
+        frame,
+        "Software",
+        Duration::from_secs(1),
+        &seek_generation,
+        1,
+    );
 
     assert_eq!(buffer, vec![7, 8, 9]);
     let state = state.lock().expect("frame state should not be poisoned");

@@ -22,6 +22,7 @@
 #define ENZO_HLS_SEEK_MIN_PREROLL_SECONDS 1.0
 #define ENZO_HLS_SEEK_MAX_RETRIES 8
 #define ENZO_RECEIVE_RETRY_SEEK 4
+#define ENZO_RECEIVE_SKIP 5
 
 struct EnzoVideoDecoder {
     EnzoInput *input;
@@ -35,6 +36,10 @@ struct EnzoVideoDecoder {
     AVFilterContext *filter_source;
     AVFilterContext *filter_sink;
     enum AVPixelFormat hw_pix_fmt;
+    int preference;
+    int active_backend;
+    double resume_pts;
+    int replaying;
     int stream_index;
     AVRational time_base;
     int64_t timestamp_origin;
@@ -71,22 +76,20 @@ static int retry_hls_video_seek(
     size_t err_len
 );
 
-static int hwaccel_disabled(void) {
+static int acceleration_preference(int requested) {
     const char *disabled = getenv("ENZO_DISABLE_HWACCEL");
     if (disabled != NULL && disabled[0] != '\0' && strcmp(disabled, "0") != 0) {
-        return 1;
+        return ENZO_SOFTWARE;
     }
-
     const char *enabled = getenv("ENZO_ENABLE_HWACCEL");
     if (enabled != NULL && enabled[0] != '\0' && strcmp(enabled, "0") != 0) {
-        return 0;
+        return ENZO_AUTO;
     }
+    return requested;
+}
 
-#ifdef __FreeBSD__
-    return 0;
-#else
-    return 1;
-#endif
+int enzo_video_decoder_backend(const EnzoVideoDecoder *decoder) {
+    return decoder->active_backend;
 }
 
 static int hw_filter_debug_enabled(void) {
@@ -117,8 +120,8 @@ static void debug_hw_filter_error(const char *stage, int ret) {
     debug_hw_filter("%s failed: %s (%d)", stage, detail, ret);
 }
 
-static int codec_vaapi_format(
-    const AVCodec *codec,
+static int codec_hw_format(
+    const AVCodec *codec, enum AVHWDeviceType type,
     enum AVPixelFormat *pix_fmt_out
 ) {
     for (int i = 0;; i++) {
@@ -128,7 +131,7 @@ static int codec_vaapi_format(
         }
         if (
             (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 &&
-            config->device_type == AV_HWDEVICE_TYPE_VAAPI
+            config->device_type == type
         ) {
             *pix_fmt_out = config->pix_fmt;
             return 1;
@@ -149,7 +152,15 @@ static enum AVPixelFormat video_get_format(
         }
     }
 
-    return pix_fmts[0];
+    // FFmpeg calls get_format again without the failed format when the
+    // device rejects a profile, pixel format or resolution.
+    for (const enum AVPixelFormat *fmt = pix_fmts; *fmt != AV_PIX_FMT_NONE; fmt++) {
+        const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*fmt);
+        if (desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL)) {
+            return *fmt;
+        }
+    }
+    return AV_PIX_FMT_NONE;
 }
 
 static const char *vaapi_device_path(void) {
@@ -163,54 +174,58 @@ static const char *vaapi_device_path(void) {
     return NULL;
 }
 
-static int try_enable_vaapi(
-    EnzoVideoDecoder *decoder,
-    const AVCodec *codec,
-    char *err,
-    size_t err_len
-) {
-    if (hwaccel_disabled()) {
-        return 0;
-    }
+// Keep device support optional. Only attempt backends compiled into FFmpeg.
+static const struct {
+    int backend;
+    enum AVHWDeviceType type;
+} candidates[] = {
+#if defined(__APPLE__)
+    {ENZO_VIDEOTOOLBOX, AV_HWDEVICE_TYPE_VIDEOTOOLBOX},
+#elif defined(__linux__) || defined(__FreeBSD__)
+    {ENZO_VAAPI, AV_HWDEVICE_TYPE_VAAPI},
+#ifdef __linux__
+    {ENZO_NVDEC, AV_HWDEVICE_TYPE_CUDA},
+#endif
+#endif
+    {ENZO_SOFTWARE, AV_HWDEVICE_TYPE_NONE}
+};
 
-    enum AVPixelFormat hw_pix_fmt = AV_PIX_FMT_NONE;
-    if (!codec_vaapi_format(codec, &hw_pix_fmt)) {
-        return 0;
+int enzo_video_backend_supported(int backend) {
+    for (size_t i = 0; candidates[i].type != AV_HWDEVICE_TYPE_NONE; i++) {
+        if (backend == candidates[i].backend) {
+            enum AVHWDeviceType type = AV_HWDEVICE_TYPE_NONE;
+            while ((type = av_hwdevice_iterate_types(type)) != AV_HWDEVICE_TYPE_NONE) {
+                if (type == candidates[i].type) {
+                    return 1;
+                }
+            }
+            return 0;
+        }
     }
+    return 0;
+}
 
-    AVBufferRef *device = NULL;
-    const char *device_path = vaapi_device_path();
-    int ret = av_hwdevice_ctx_create(
-        &device,
-        AV_HWDEVICE_TYPE_VAAPI,
-        device_path,
-        NULL,
-        0
-    );
-    if (ret < 0 && device_path != NULL) {
-        ret = av_hwdevice_ctx_create(
-            &device,
-            AV_HWDEVICE_TYPE_VAAPI,
-            NULL,
-            NULL,
-            0
-        );
+static void enable_hardware(EnzoVideoDecoder *decoder, const AVCodec *codec) {
+    for (size_t i = 0; candidates[i].type != AV_HWDEVICE_TYPE_NONE; i++) {
+        if (decoder->preference != ENZO_AUTO && decoder->preference != candidates[i].backend) {
+            continue;
+        }
+        enum AVPixelFormat fmt = AV_PIX_FMT_NONE;
+        enum AVHWDeviceType type = candidates[i].type;
+        if (!codec_hw_format(codec, type, &fmt)) {
+            continue;
+        }
+        const char *device = type == AV_HWDEVICE_TYPE_VAAPI ? vaapi_device_path() : NULL;
+        AVBufferRef *ctx = NULL;
+        if (av_hwdevice_ctx_create(&ctx, type, device, NULL, 0) < 0) {
+            continue;
+        }
+        decoder->codec->hw_device_ctx = ctx;
+        decoder->hw_pix_fmt = fmt;
+        decoder->codec->opaque = decoder;
+        decoder->codec->get_format = video_get_format;
+        return;
     }
-    if (ret < 0) {
-        return 0;
-    }
-
-    decoder->codec->hw_device_ctx = av_buffer_ref(device);
-    av_buffer_unref(&device);
-    if (decoder->codec->hw_device_ctx == NULL) {
-        enzo_set_error(err, err_len, "failed to reference VAAPI device");
-        return -1;
-    }
-
-    decoder->hw_pix_fmt = hw_pix_fmt;
-    decoder->codec->opaque = decoder;
-    decoder->codec->get_format = video_get_format;
-    return 1;
 }
 
 static int configure_video_codec(
@@ -236,12 +251,8 @@ static int configure_video_codec(
     }
 
     decoder->codec->thread_count = 0;
-    if (allow_hwaccel) {
-        ret = try_enable_vaapi(decoder, codec, err, err_len);
-        if (ret < 0) {
-            avcodec_free_context(&decoder->codec);
-            return -1;
-        }
+    if (allow_hwaccel && decoder->preference != ENZO_SOFTWARE) {
+        enable_hardware(decoder, codec);
     }
 
     return 0;
@@ -299,6 +310,7 @@ int enzo_video_decoder_open(
     int out_width,
     int out_height,
     double fps,
+    int acceleration,
     EnzoVideoDecoder **out,
     char *err,
     size_t err_len
@@ -373,6 +385,13 @@ int enzo_video_decoder_open(
         return -1;
     }
 
+    // A hardware failure can require replaying packets from a keyframe.
+    // Avoid a destructive restart on live inputs that cannot seek back.
+    decoder->preference = acceleration_preference(acceleration);
+    if (format->duration <= 0 || (format->ctx_flags & AVFMTCTX_UNSEEKABLE) ||
+        (format->pb && !(format->pb->seekable & AVIO_SEEKABLE_NORMAL))) {
+        decoder->preference = ENZO_SOFTWARE;
+    }
     if (open_video_codec(decoder, stream, codec, err, err_len) < 0) {
         enzo_video_decoder_close(decoder);
         return -1;
@@ -630,11 +649,17 @@ static int configure_best_vaapi_filter(
     if (configure_vaapi_filter(decoder, frame, AV_PIX_FMT_RGB0) == 0) {
         return 0;
     }
+    // Avoid downconverting high-bit-depth input to an 8-bit YUV
+    // intermediate when the device cannot output RGB directly.
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(decoder->codec->sw_pix_fmt);
+    if (!desc || desc->comp[0].depth > 8) {
+        return -1;
+    }
     return configure_vaapi_filter(decoder, frame, AV_PIX_FMT_NV12);
 }
 
 static const AVFrame *filter_vaapi_frame(EnzoVideoDecoder *decoder) {
-    if (decoder->hw_filter_disabled) {
+    if (decoder->hw_filter_disabled || decoder->hw_pix_fmt != AV_PIX_FMT_VAAPI) {
         return NULL;
     }
     if (decoder->hw_pix_fmt == AV_PIX_FMT_NONE) {
@@ -847,10 +872,17 @@ static int receive_video_frame(
             decoder->recover_hls_seek = 0;
         }
 
+        // A recovery seek may land on an earlier keyframe. The ordinary
+        // seek tolerance must not replay a frame already shown.
+        if (decoder->replaying && timestamp != AV_NOPTS_VALUE && *pts_out <= decoder->resume_pts) {
+            av_frame_unref(decoder->frame);
+            return ENZO_RECEIVE_SKIP;
+        }
+        decoder->replaying = 0;
         if (decoder->has_seek_target &&
             *pts_out + ENZO_VIDEO_SEEK_TOLERANCE_SECONDS < decoder->seek_target) {
             av_frame_unref(decoder->frame);
-            return 2;
+            return ENZO_RECEIVE_SKIP;
         }
         decoder->has_seek_target = 0;
 
@@ -859,6 +891,7 @@ static int receive_video_frame(
             return 3;
         }
 
+        const int format = decoder->frame->format;
         const AVFrame *scale_frame = filter_vaapi_frame(decoder);
         if (scale_frame == NULL) {
             scale_frame = download_video_frame(decoder, err, err_len);
@@ -876,6 +909,13 @@ static int receive_video_frame(
         av_frame_unref(decoder->frame);
         av_frame_unref(decoder->software_frame);
         av_frame_unref(decoder->filtered_frame);
+        switch (format) {
+            case AV_PIX_FMT_VAAPI: decoder->active_backend = ENZO_VAAPI; break;
+            case AV_PIX_FMT_VIDEOTOOLBOX: decoder->active_backend = ENZO_VIDEOTOOLBOX; break;
+            case AV_PIX_FMT_CUDA: decoder->active_backend = ENZO_NVDEC; break;
+            default: decoder->active_backend = ENZO_SOFTWARE; break;
+        }
+        decoder->resume_pts = *pts_out;
         return 1;
     }
 
@@ -888,6 +928,31 @@ static int receive_video_frame(
 
     enzo_set_ffmpeg_error(err, err_len, "failed to receive video frame", ret);
     return -1;
+}
+
+// One retry only. Keep the demuxer, playback clock and seek generation.
+static int retry_in_software(
+    EnzoVideoDecoder *decoder, const int *stop_flag, char *err, size_t err_len
+) {
+    if (decoder->hw_pix_fmt == AV_PIX_FMT_NONE || enzo_stop_requested(stop_flag)) {
+        return -1;
+    }
+    AVStream *stream = enzo_input_format(decoder->input)->streams[decoder->stream_index];
+    const AVCodec *codec = decoder->codec->codec;
+    av_frame_unref(decoder->frame);
+    av_frame_unref(decoder->software_frame);
+    av_frame_unref(decoder->filtered_frame);
+    close_hw_filter(decoder);
+    avcodec_free_context(&decoder->codec);
+    if (configure_video_codec(decoder, stream, codec, 0, err, err_len) < 0 ||
+        avcodec_open2(decoder->codec, codec, NULL) < 0) {
+        enzo_set_error(err, err_len, "could not reopen software decoder");
+        return -1;
+    }
+    int had_frame = decoder->active_backend != ENZO_AUTO;
+    int ret = enzo_video_decoder_seek(decoder, decoder->resume_pts, 1, stop_flag, err, err_len);
+    decoder->replaying = had_frame;
+    return ret;
 }
 
 int enzo_video_decoder_next(
@@ -923,6 +988,11 @@ int enzo_video_decoder_next(
         }
         int status =
             receive_video_frame(decoder, rgb_out, pts_out, drop_before_pts, err, err_len);
+        // A discarded frame may be followed by more buffered frames,
+        // even after EOF. Only EAGAIN means the decoder needs input.
+        if (status == ENZO_RECEIVE_SKIP) {
+            continue;
+        }
         if (status == ENZO_RECEIVE_RETRY_SEEK) {
             if (enzo_seek_generation_value(seek_generation) != expected_seek_generation) {
                 return 2;
@@ -940,6 +1010,9 @@ int enzo_video_decoder_next(
             if (retry_status > 0) {
                 return 0;
             }
+            continue;
+        }
+        if (status < 0 && retry_in_software(decoder, stop_flag, err, err_len) == 0) {
             continue;
         }
         if (status == 1 || status == 0 || status == -1 || status == 3) {
@@ -962,6 +1035,9 @@ int enzo_video_decoder_next(
             decoder->flushing = 1;
             ret = avcodec_send_packet(decoder->codec, NULL);
             if (ret < 0 && ret != AVERROR_EOF) {
+                if (retry_in_software(decoder, stop_flag, err, err_len) == 0) {
+                    continue;
+                }
                 enzo_set_ffmpeg_error(err, err_len, "failed to flush video decoder", ret);
                 return -1;
             }
@@ -979,6 +1055,9 @@ int enzo_video_decoder_next(
             ret = avcodec_send_packet(decoder->codec, decoder->packet);
             av_packet_unref(decoder->packet);
             if (ret < 0 && ret != AVERROR(EAGAIN)) {
+                if (retry_in_software(decoder, stop_flag, err, err_len) == 0) {
+                    continue;
+                }
                 enzo_set_ffmpeg_error(err, err_len, "failed to send video packet", ret);
                 return -1;
             }
@@ -1086,6 +1165,9 @@ int enzo_video_decoder_seek(
     }
 
     AVFormatContext *format = enzo_input_format(decoder->input);
+    decoder->active_backend = ENZO_AUTO;
+    decoder->replaying = 0;
+    decoder->resume_pts = seconds;
     decoder->seek_target = seconds;
     decoder->has_seek_target = exact != 0;
     decoder->recover_hls_seek = seconds > 0.0 && format->iformat != NULL &&

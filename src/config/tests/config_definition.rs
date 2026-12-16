@@ -13,6 +13,7 @@ fn defaults_match_existing_playback_behavior() {
             ui_scale: 100,
             panel_opacity: DEFAULT_PANEL_OPACITY,
             background_blur: DEFAULT_BACKGROUND_BLUR,
+            hardware_acceleration: Default::default(),
             playback_controls_autohide: DEFAULT_PLAYBACK_CONTROLS_AUTOHIDE,
             custom_playback_controls_autohide: None,
         }
@@ -51,5 +52,21 @@ fn config_rejects_invalid_values_and_unknown_keys() {
         "custom_playback_controls_autohide = 10000\n",
     ] {
         assert!(Config::from_str(contents).is_err(), "contents: {contents}");
+    }
+}
+
+#[test]
+fn acceleration_defaults_to_auto_and_parses_portable_preferences() {
+    use crate::config::Acceleration::*;
+    assert_eq!(Config::from_str("").unwrap().hardware_acceleration, Auto);
+    for mode in [Auto, Off, Vaapi, VideoToolbox, Nvdec] {
+        let toml = format!(
+            "hardware_acceleration = '{}'",
+            mode.label().to_ascii_lowercase()
+        );
+        assert_eq!(Config::from_str(&toml).unwrap().hardware_acceleration, mode);
+    }
+    for invalid in ["true", "'GPU'", "3"] {
+        assert!(Config::from_str(&format!("hardware_acceleration = {invalid}")).is_err());
     }
 }

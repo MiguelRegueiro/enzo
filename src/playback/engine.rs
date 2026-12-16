@@ -33,6 +33,7 @@ impl AudioChoice {
 
 pub(super) struct PlaybackEngine {
     pub(super) video: VideoDecoder,
+    pub(super) acceleration: crate::config::Acceleration,
     pub(super) audio: Option<AudioPlayer>,
     pub(super) audio_done: bool,
     /// Set once audio output fails to open; later seeks stay video-only.
@@ -49,6 +50,7 @@ pub(super) struct PlaybackEngine {
 }
 
 impl PlaybackEngine {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn open(
         path: &Path,
         target: TargetFrame,
@@ -57,8 +59,17 @@ impl PlaybackEngine {
         has_audio: bool,
         audio_choice: AudioChoice,
         carryover: PlaybackCarryover,
+        acceleration: crate::config::Acceleration,
     ) -> Result<Self> {
-        let video = VideoDecoder::spawn_at(path, target.width, target.height, fps, position, true)?;
+        let video = VideoDecoder::spawn_at(
+            path,
+            target.width,
+            target.height,
+            fps,
+            position,
+            true,
+            acceleration,
+        )?;
         let audio = if has_audio {
             audio_choice
                 .stream_index()
@@ -80,6 +91,7 @@ impl PlaybackEngine {
         let started_at = Instant::now();
         Ok(Self {
             video,
+            acceleration,
             audio,
             audio_done: !has_audio || audio_choice == AudioChoice::Off,
             audio_unavailable: false,
@@ -153,10 +165,20 @@ impl PlaybackEngine {
         target: TargetFrame,
         fps: f64,
         position: Duration,
+        acceleration: crate::config::Acceleration,
     ) -> Result<()> {
+        let replacement = VideoDecoder::spawn_at(
+            path,
+            target.width,
+            target.height,
+            fps,
+            position,
+            true,
+            acceleration,
+        )?;
         self.video.stop()?;
-        self.video =
-            VideoDecoder::spawn_at(path, target.width, target.height, fps, position, true)?;
+        self.video = replacement;
+        self.acceleration = acceleration;
         self.sync_audio_clock();
         self.position = position;
         self.video_ended = false;

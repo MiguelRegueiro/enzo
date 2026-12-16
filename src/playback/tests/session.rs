@@ -281,6 +281,7 @@ fn media_info_display_rate_visibility_matches_rendered_state() {
             display_width: 640,
             display_height: 360,
             display_paused: false,
+            decoder: "Software",
             display_fps: Some(24.0),
         }),
         false,
