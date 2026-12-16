@@ -16,7 +16,7 @@ Terminal video player with a graphical interface.
 ## Requirements
 
 - Linux, FreeBSD, or macOS
-- Kitty terminal
+- Kitty, Ghostty, or Rio
 - PulseAudio (Linux/FreeBSD; macOS uses CoreAudio), FreeType, HarfBuzz, and FriBidi
 - FFmpeg for source builds and distro packages; portable binary releases bundle FFmpeg and dav1d
 
@@ -77,7 +77,7 @@ Flags:
 
 - `-h`, `--help` — show command-line help and exit
 - `-V`, `--version` — show the Enzo version and exit
-- `--force` — bypass Kitty terminal detection
+- `--force` — bypass terminal detection
 - `--force-media-title <title>` — override the displayed title
 - `--sub-file <path>` — load an external SRT, WebVTT, SSA, or ASS subtitle file
 - `--config <path>` — load configuration from a custom path
