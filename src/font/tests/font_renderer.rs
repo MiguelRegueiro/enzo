@@ -281,3 +281,29 @@ fn cached_ascii_render_matches_direct_freetype_render() {
     assert_eq!(second, expected);
     assert_eq!(cached.text_width(text), direct.text_width(text));
 }
+
+#[test]
+fn ui_font_distinguishes_katakana_in_filenames_when_available() {
+    let fonts = FontSystem::discover();
+    let Some(mut font) = FontRenderer::open_ui(&fonts) else {
+        return;
+    };
+    let supports_kana = |face: &FontRenderer| face.has_char('ア') && face.has_char('ベ');
+    if supports_kana(&font)
+        || !fonts
+            .resolve_all_for_language(FontRole::Subtitle, Some("ja"))
+            .iter()
+            .find_map(|path| FontRenderer::open_path(path, 18))
+            .is_some_and(|face| supports_kana(&face))
+    {
+        return;
+    }
+
+    // Missing glyph boxes would render both filenames identically.
+    let mut render = |name| {
+        let mut frame = vec![0; 320 * 40 * 3];
+        font.draw_text(&mut frame, 320, 40, 0, 0, name, [255; 3], 255);
+        frame
+    };
+    assert!(render("Avengers アベンジャーズ.mp4") != render("Avengers ベアンジャーズ.mp4"));
+}

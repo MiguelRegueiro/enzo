@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     cli::{OptionsInput, choose_file, options_input},
-    font::{FontRenderer, FontRole, FontSystem},
+    font::{FontRenderer, FontSystem},
     media_source::media_path_from_drop_text,
     overlay::{
         OverlayRenderContext,
@@ -53,9 +53,7 @@ pub(crate) fn run(
             }
         }
     });
-    let mut font = fonts
-        .resolve_all(FontRole::Ui)
-        .find_map(|p| FontRenderer::open_path(p, 18));
+    let mut font = FontRenderer::open_ui(fonts);
     let mut menu = OptionsMenu::with_appearance(
         options.accent_color,
         options.ui_scale,
