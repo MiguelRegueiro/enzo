@@ -6,17 +6,18 @@ use std::{
 
 pub(crate) fn is_supported_terminal() -> bool {
     looks_like_kitty()
-        || is_ghostty_or_rio(
+        || is_supported_alternative(
             &env::var("TERM").unwrap_or_default(),
             &env::var("TERM_PROGRAM").unwrap_or_default(),
         )
 }
 
-fn is_ghostty_or_rio(term: &str, program: &str) -> bool {
+fn is_supported_alternative(term: &str, program: &str) -> bool {
     term.eq_ignore_ascii_case("xterm-ghostty")
         || program.eq_ignore_ascii_case("ghostty")
         || term.eq_ignore_ascii_case("rio")
         || program.eq_ignore_ascii_case("rio")
+        || program.eq_ignore_ascii_case("kwi")
 }
 
 pub(crate) fn looks_like_kitty() -> bool {
