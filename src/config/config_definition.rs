@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 pub(crate) const MIN_VOLUME_MAX: u16 = 100;
 pub(crate) const MAX_VOLUME_MAX: u16 = 1000;
-pub(crate) const DEFAULT_ACCENT_COLOR: [u8; 3] = [239, 68, 68];
+pub(crate) const DEFAULT_ACCENT_COLOR: [u8; 3] = [0x3b, 0x82, 0xf6];
 pub(crate) const DEFAULT_UI_SCALE: u8 = 100;
 pub(crate) const MIN_UI_SCALE: u8 = 50;
 pub(crate) const MAX_UI_SCALE: u8 = 200;

@@ -8,7 +8,7 @@ fn defaults_match_existing_playback_behavior() {
             volume_max: 100,
             resume: true,
             autoplay_next: true,
-            accent_color: DEFAULT_ACCENT_COLOR,
+            accent_color: [0x3b, 0x82, 0xf6],
             custom_accent_color: None,
             ui_scale: 100,
             panel_opacity: DEFAULT_PANEL_OPACITY,

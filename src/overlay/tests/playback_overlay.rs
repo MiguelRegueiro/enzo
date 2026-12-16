@@ -182,7 +182,7 @@ fn rendered_overlay_changes_bottom_pixels_only() {
             .as_chunks::<3>()
             .0
             .iter()
-            .any(|pixel| pixel[0] > 200 && pixel[1] < 100 && pixel[2] < 100)
+            .any(|pixel| pixel[2] > 200 && pixel[1] < 160 && pixel[0] < 100)
     );
 
     let metrics = test_metrics(width, height);
@@ -194,9 +194,9 @@ fn rendered_overlay_changes_bottom_pixels_only() {
     let handle_x = metrics.bar_x + filled;
     let handle_y = metrics.bar_y + metrics.bar_height / 2;
     let offset = rgb_offset(width, handle_x, handle_y);
-    assert!(frame[offset] > 200);
-    assert!(frame[offset + 1] < 120);
-    assert!(frame[offset + 2] < 120);
+    assert!(frame[offset] < 120);
+    assert!(frame[offset + 1] < 160);
+    assert!(frame[offset + 2] > 200);
 }
 
 #[test]
@@ -542,7 +542,7 @@ fn help_overlay_renders_without_title_or_bottom_controls() {
             .as_chunks::<3>()
             .0
             .iter()
-            .any(|pixel| pixel[0] > 120 && pixel[1] < 90 && pixel[2] < 90)
+            .any(|pixel| pixel[2] > 120 && pixel[1] < 150 && pixel[0] < 90)
     );
 
     let help_only = frame.clone();
@@ -641,7 +641,7 @@ fn playlist_menu_renders_centered_without_bottom_controls() {
             .as_chunks::<3>()
             .0
             .iter()
-            .any(|pixel| pixel[0] > 180 && pixel[1] < 100 && pixel[2] < 100)
+            .any(|pixel| pixel[2] > 180 && pixel[1] < 160 && pixel[0] < 100)
     );
 }
 
