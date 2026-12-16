@@ -79,7 +79,6 @@ pub(crate) struct SecondsInputState {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum OptionsAction {
-    Cycle(i32),
     CycleAccent(i32),
     AdjustOpacity(i32),
     SetOpacity(u8),

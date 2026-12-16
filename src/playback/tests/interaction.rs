@@ -40,3 +40,14 @@ fn playlist_focus_opens_centered_when_space_allows() {
     assert_eq!(centered_picker_offset_for_focus(1, 30, 9), 0);
     assert_eq!(centered_picker_offset_for_focus(29, 30, 9), 21);
 }
+
+#[test]
+fn picker_focus_moves_one_row_even_when_the_list_fits() {
+    use super::{moved_picker_focus, picker_offset_for_focus};
+    let next = moved_picker_focus(Some(1), 1, 3).unwrap();
+    assert_eq!(next, 2);
+    assert_eq!(picker_offset_for_focus(0, next, 3, 3), 0);
+    assert_eq!(picker_offset_for_focus(0, next, 3, 2), 1);
+    assert_eq!(moved_picker_focus(Some(next), 1, 3), Some(2));
+    assert_eq!(moved_picker_focus(Some(next), -1, 3), Some(1));
+}

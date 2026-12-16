@@ -5,5 +5,5 @@ mod terminal_input;
 pub(crate) use argument_parsing::{Action, HELP, Options, VERSION, parse_args};
 pub(crate) use portal_file_chooser::choose_file;
 pub(crate) use terminal_input::{
-    OptionsInput, PlaybackCommand, PlaybackMouse, options_input, read_input_events,
+    OptionsInput, PlaybackCommand, PlaybackMouse, options_input, read_input_events, wheel_key,
 };

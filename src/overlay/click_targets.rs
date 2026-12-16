@@ -107,24 +107,6 @@ pub(super) fn subtitle_picker_action(
         .then_some(SubtitlePickerAction::TogglePicker)
 }
 
-pub(super) fn track_picker_hover_index(
-    metrics: OverlayMetrics,
-    point: OverlayHitPoint,
-    picker: Option<HitboxRect>,
-    row_count: usize,
-    scroll_offset: usize,
-    visible_count: usize,
-) -> Option<usize> {
-    track_picker_row_at_point(
-        metrics,
-        picker?,
-        point,
-        row_count,
-        scroll_offset,
-        visible_count,
-    )
-}
-
 fn track_picker_row_at_point(
     metrics: OverlayMetrics,
     picker: HitboxRect,

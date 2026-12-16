@@ -431,7 +431,7 @@ fn picker_actions_ignore_space_outside_the_visible_picker() {
 }
 
 #[test]
-fn picker_hover_reports_same_rows_as_click_selection() {
+fn click_selects_the_second_subtitle_row() {
     let metrics = test_metrics_with_subtitles(320, 180);
     let picker = test_picker(metrics, 3, true);
     let second = track_picker_track_rect(metrics, picker, 1);
@@ -440,10 +440,6 @@ fn picker_hover_reports_same_rows_as_click_selection() {
         second.top + second.bottom.saturating_sub(second.top) / 2,
     );
 
-    assert_eq!(
-        track_picker_hover_index(metrics, point, Some(picker), 4, 0, 4),
-        Some(1)
-    );
     assert_eq!(
         subtitle_picker_action(metrics, point, true, 3),
         Some(SubtitlePickerAction::SelectTrack(1))

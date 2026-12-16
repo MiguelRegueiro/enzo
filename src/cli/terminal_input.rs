@@ -60,6 +60,21 @@ pub(crate) enum OptionsInput {
     Paste(String),
 }
 
+pub(crate) fn wheel_key(kind: MouseEventKind, modifiers: KeyModifiers) -> Option<KeyCode> {
+    let shifted = modifiers.contains(KeyModifiers::SHIFT);
+    match kind {
+        MouseEventKind::ScrollUp => Some(if shifted { KeyCode::Left } else { KeyCode::Up }),
+        MouseEventKind::ScrollDown => Some(if shifted {
+            KeyCode::Right
+        } else {
+            KeyCode::Down
+        }),
+        MouseEventKind::ScrollLeft => Some(KeyCode::Left),
+        MouseEventKind::ScrollRight => Some(KeyCode::Right),
+        _ => None,
+    }
+}
+
 pub(crate) fn options_input(key: &KeyEvent) -> Option<OptionsInput> {
     if playback_command_for_event(key) == PlaybackCommand::CloseTransientUi {
         return Some(OptionsInput::Close);
@@ -101,17 +116,13 @@ pub(crate) enum PlaybackMouse {
     Down { column: u16, row: u16 },
     Drag { column: u16, row: u16 },
     Up { column: u16, row: u16 },
-    Move { column: u16, row: u16 },
     ScrollUp,
     ScrollDown,
 }
 
 impl PlaybackMouse {
     pub(crate) fn interrupts_keyboard_seek(self) -> bool {
-        !matches!(
-            self,
-            PlaybackMouse::Move { .. } | PlaybackMouse::ScrollUp | PlaybackMouse::ScrollDown
-        )
+        !matches!(self, PlaybackMouse::ScrollUp | PlaybackMouse::ScrollDown)
     }
 }
 
@@ -249,6 +260,18 @@ pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
             }
             Event::Mouse(mouse) => {
                 input.mouse_activity = true;
+                if let Some(key) = wheel_key(mouse.kind, mouse.modifiers) {
+                    if options_open {
+                        input.options_event = options_input(&key.into());
+                        break;
+                    }
+                    match key {
+                        KeyCode::Up => input.mouse_events.push(PlaybackMouse::ScrollUp),
+                        KeyCode::Down => input.mouse_events.push(PlaybackMouse::ScrollDown),
+                        _ => {}
+                    }
+                    continue;
+                }
                 match mouse.kind {
                     MouseEventKind::Down(MouseButton::Left) => {
                         input.mouse_events.push(PlaybackMouse::Down {
@@ -264,18 +287,6 @@ pub(crate) fn read_input_events(options_open: bool) -> Result<PlaybackInput> {
                     }
                     MouseEventKind::Up(MouseButton::Left) => {
                         input.mouse_events.push(PlaybackMouse::Up {
-                            column: mouse.column,
-                            row: mouse.row,
-                        });
-                    }
-                    MouseEventKind::ScrollUp => {
-                        input.mouse_events.push(PlaybackMouse::ScrollUp);
-                    }
-                    MouseEventKind::ScrollDown => {
-                        input.mouse_events.push(PlaybackMouse::ScrollDown);
-                    }
-                    MouseEventKind::Moved => {
-                        input.mouse_events.push(PlaybackMouse::Move {
                             column: mouse.column,
                             row: mouse.row,
                         });

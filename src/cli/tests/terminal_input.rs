@@ -46,8 +46,7 @@ fn volume_keys_map_to_two_percent_steps() {
 }
 
 #[test]
-fn passive_mouse_and_wheel_input_do_not_interrupt_keyboard_seek() {
-    assert!(!PlaybackMouse::Move { column: 1, row: 1 }.interrupts_keyboard_seek());
+fn wheel_input_does_not_interrupt_keyboard_seek() {
     assert!(PlaybackMouse::Down { column: 1, row: 1 }.interrupts_keyboard_seek());
     assert!(PlaybackMouse::Drag { column: 1, row: 1 }.interrupts_keyboard_seek());
     assert!(PlaybackMouse::Up { column: 1, row: 1 }.interrupts_keyboard_seek());
@@ -198,4 +197,27 @@ fn rapid_help_toggles_preserve_open_close_parity() {
         pending = merge_command(pending, help);
         assert_eq!(pending, expected);
     }
+}
+
+#[test]
+fn settings_wheel_navigates_rows_and_shift_wheel_adjusts_values() {
+    use MouseEventKind::*;
+    let input =
+        |kind, modifiers| wheel_key(kind, modifiers).and_then(|code| options_input(&code.into()));
+    for (vertical, horizontal, step) in [(ScrollUp, ScrollLeft, -1), (ScrollDown, ScrollRight, 1)] {
+        assert_eq!(
+            input(vertical, KeyModifiers::NONE),
+            Some(OptionsInput::Navigate(step))
+        );
+        assert_eq!(
+            input(vertical, KeyModifiers::SHIFT),
+            Some(OptionsInput::Cycle(step))
+        );
+        assert_eq!(
+            input(horizontal, KeyModifiers::NONE),
+            Some(OptionsInput::Cycle(step))
+        );
+    }
+    assert_eq!(input(Moved, KeyModifiers::NONE), None);
+    assert_eq!(input(Down(MouseButton::Left), KeyModifiers::NONE), None);
 }
