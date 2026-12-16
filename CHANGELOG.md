@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added a `?` help overlay to Recently watched.
 - A thumbnail cache alongside resume records, limited to 50 raw 256×144 `.rgb` files at 108 KiB each (about 5.3 MiB max).
 - Automatic hardware decoding with software fallback. Choose a preference in Settings and press `i` or `I` to see the active decoder.
-- Press `w` while playing or paused to save your position and return to **Recently watched** without quitting Enzo. Press Enter to resume the video you just left.
+- Press `r` while playing or paused to save your position and return to **Recently watched** without quitting Enzo. Press Enter to resume the video you just left.
 
 ### Changed
 

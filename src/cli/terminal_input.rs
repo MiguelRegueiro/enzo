@@ -180,7 +180,7 @@ fn playback_command_for_key(key: &KeyCode) -> PlaybackCommand {
 fn playback_command_for_event(key: &KeyEvent) -> PlaybackCommand {
     if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c')) {
         PlaybackCommand::CloseTransientUi
-    } else if key.code == KeyCode::Char('w') && key.modifiers.is_empty() {
+    } else if key.code == KeyCode::Char('r') && key.modifiers.is_empty() {
         PlaybackCommand::ReturnToRecentlyWatched
     } else {
         playback_command_for_key(&key.code)

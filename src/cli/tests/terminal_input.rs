@@ -115,13 +115,17 @@ fn playback_keys_map_to_commands() {
 }
 
 #[test]
-fn plain_w_returns_to_recently_watched() {
+fn plain_r_returns_to_recently_watched() {
     assert_eq!(
-        playback_command_for_event(&KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE)),
+        playback_command_for_event(&KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE)),
         PlaybackCommand::ReturnToRecentlyWatched
     );
     assert_eq!(
-        playback_command_for_event(&KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL)),
+        playback_command_for_event(&KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL)),
+        PlaybackCommand::None
+    );
+    assert_eq!(
+        playback_command_for_event(&KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE)),
         PlaybackCommand::None
     );
 }
