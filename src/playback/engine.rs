@@ -189,8 +189,11 @@ impl PlaybackEngine {
     pub(super) fn read_latest_frame(
         &mut self,
         frame: &mut Vec<u8>,
+        target: &mut TargetFrame,
     ) -> std::io::Result<FrameStatus> {
-        self.video.read_latest_frame(frame)
+        let status = self.video.read_latest_frame(frame)?;
+        (target.width, target.height) = self.video.delivered_size;
+        Ok(status)
     }
 
     pub(super) fn advance_frame_clock(&mut self) {

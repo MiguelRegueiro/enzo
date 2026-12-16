@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reduced playback stutter while help is open and fixed rapid `?` presses leaving help open.
 - Improved recovery when video falls behind audio and reduced frame copying between text subtitles.
 - Fixed seeks near the end of short videos stopping before the requested frame.
+- Reduced playback stutter and prevented flicker and stretching when resizing the terminal.
 
 ## [1.3.0] - 2026-10-09
 

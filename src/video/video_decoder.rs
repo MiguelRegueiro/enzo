@@ -30,6 +30,8 @@ pub(crate) enum FrameStatus {
 pub(crate) struct VideoDecoder {
     shared: VideoThreadState,
     delivered_serial: u64,
+    requested_size: (u32, u32),
+    pub(crate) delivered_size: (u32, u32),
     pub(crate) backend: &'static str,
     display_rate: DisplayRate,
     frame_thread: Option<thread::JoinHandle<()>>,
@@ -52,7 +54,10 @@ impl VideoDecoder {
         )));
         let initial_seek_generation = seek_generation.load(Ordering::Relaxed);
         let shared = VideoThreadState {
-            latest_frame: Arc::new(Mutex::new(LatestFrame::with_reusable_buffer(frame_len)?)),
+            latest_frame: Arc::new(Mutex::new(LatestFrame {
+                requested_size: (width, height),
+                ..LatestFrame::with_reusable_buffer(frame_len)?
+            })),
             stop: Arc::new(AtomicI32::new(0)),
             pause: Arc::new(AtomicI32::new(i32::from(paused))),
             seek_generation,
@@ -64,16 +69,36 @@ impl VideoDecoder {
         let thread_state = shared.clone();
 
         let frame_thread = thread::spawn(move || {
-            run_video_decode_thread(native, frame_len, fps, thread_state);
+            run_video_decode_thread(native, (width, height), fps, thread_state);
         });
 
         Ok(Self {
             shared,
             delivered_serial: 0,
+            requested_size: (width, height),
+            delivered_size: (width, height),
             backend: "Pending",
             display_rate: DisplayRate::default(),
             frame_thread: Some(frame_thread),
         })
+    }
+
+    pub(crate) fn requested_size(&self) -> (u32, u32) {
+        self.requested_size
+    }
+
+    pub(crate) fn request_size(&mut self, width: u32, height: u32) -> Result<()> {
+        if self.requested_size == (width, height) {
+            return Ok(());
+        }
+
+        self.shared
+            .latest_frame
+            .lock()
+            .map_err(|_| io::Error::other("video frame state is poisoned"))?
+            .requested_size = (width, height);
+        self.requested_size = (width, height);
+        Ok(())
     }
 
     pub(crate) fn read_latest_frame(&mut self, frame: &mut Vec<u8>) -> io::Result<FrameStatus> {
@@ -83,25 +108,28 @@ impl VideoDecoder {
             .lock()
             .map_err(|_| io::Error::other("video frame state is poisoned"))?;
         if state.serial != self.delivered_serial && state.ready {
+            let dimensions = state.dimensions;
+            let payload = frame_len(dimensions.0, dimensions.1).map_err(io::Error::other)?;
             let Some(latest_frame) = state.frame.as_mut() else {
                 return Err(io::Error::new(
                     ErrorKind::InvalidData,
                     "video frame buffer is unavailable",
                 ));
             };
-            if latest_frame.len() != frame_storage_len(frame.len()).unwrap_or(usize::MAX) {
+            if latest_frame.len() != frame_storage_len(payload).unwrap_or(usize::MAX) {
                 return Err(io::Error::new(
                     ErrorKind::InvalidData,
                     format!(
                         "video frame storage has {} bytes, expected {} plus its guard",
                         latest_frame.len(),
-                        frame.len()
+                        payload
                     ),
                 ));
             }
-            validate_frame_guard(latest_frame, frame.len()).map_err(io::Error::other)?;
+            validate_frame_guard(latest_frame, payload).map_err(io::Error::other)?;
             // Reuse the previous display buffer for decoding, including the native guard.
-            let payload = frame.len();
+            self.delivered_size = dimensions;
+            frame.resize(payload, 0);
             frame.resize(
                 latest_frame.len(),
                 super::video_frame_store::FRAME_GUARD_VALUE,

@@ -138,36 +138,43 @@ fn canvas_for_test(width: u32, height: u32) -> CanvasFrame {
 }
 
 #[test]
-fn resize_layout_waits_for_stable_size_and_resets_on_drag() {
-    let active = (target_for_test(640, 360), canvas_for_test(640, 360));
-    let first = (target_for_test(800, 450), canvas_for_test(800, 450));
-    let final_size = (target_for_test(960, 540), canvas_for_test(960, 540));
+fn resize_keeps_the_previous_image_until_the_replacement_is_ready() {
+    let mut view = PlaybackView::new(
+        Vec::new(),
+        target_for_test(640, 360),
+        canvas_for_test(640, 360),
+        &FontSystem::discover(),
+        None,
+        crate::config::DEFAULT_ACCENT_COLOR,
+        70,
+        0,
+    )
+    .unwrap();
+    view.output.clear();
+    view.previous_image_id = Some(42);
+    view.have_frame = true;
+    view.reset_presented_frame();
+    view.reset_overlay_cache();
+    assert!(!view.have_frame);
+    assert_eq!(view.previous_image_id, Some(42));
+    assert!(view.output.is_empty());
+}
+
+#[test]
+fn decoder_target_waits_for_stable_size_and_resets_on_drag() {
+    let active = target_for_test(640, 360);
+    let first = target_for_test(800, 450);
+    let last = target_for_test(960, 540);
     let now = Instant::now();
     let mut resize = ResizeTracker::default();
-
+    assert_eq!(resize.decoder_target(active, first, now), active);
     assert_eq!(
-        resize.settled_change(active.0, active.1, first.0, first.1, now),
-        None
+        resize.decoder_target(active, last, now + RESIZE_SETTLE_FOR),
+        active
     );
     assert_eq!(
-        resize.settled_change(
-            active.0,
-            active.1,
-            final_size.0,
-            final_size.1,
-            now + RESIZE_SETTLE_FOR,
-        ),
-        None
-    );
-    assert_eq!(
-        resize.settled_change(
-            active.0,
-            active.1,
-            final_size.0,
-            final_size.1,
-            now + RESIZE_SETTLE_FOR * 2,
-        ),
-        Some(final_size)
+        resize.decoder_target(active, last, now + RESIZE_SETTLE_FOR * 2),
+        last
     );
 }
 

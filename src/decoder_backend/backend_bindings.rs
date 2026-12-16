@@ -129,6 +129,11 @@ unsafe extern "C" {
     pub(crate) fn enzo_video_backend_supported(backend: c_int) -> c_int;
     pub(crate) fn enzo_video_decoder_backend(decoder: *const EnzoVideoDecoderOpaque) -> c_int;
 
+    pub(crate) fn enzo_video_decoder_resize(
+        decoder: *mut EnzoVideoDecoderOpaque,
+        width: c_int,
+        height: c_int,
+    ) -> c_int;
     pub(crate) fn enzo_video_decoder_open(
         path: *const c_char,
         out_width: c_int,

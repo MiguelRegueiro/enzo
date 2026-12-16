@@ -14,7 +14,6 @@ use crate::{
     resume::ResumeTracker,
     runtime::shutdown_requested,
     subtitle::{SubtitleRenderer, SubtitleTrack},
-    terminal::clear_screen_and_images,
     video::{FrameStatus, VideoInfo},
 };
 
@@ -28,7 +27,7 @@ use super::{
     carryover::PlaybackCarryover,
     engine::PlaybackEngine,
     interaction::InteractionContext,
-    layout::{ResizeTracker, terminal_target_and_canvas},
+    layout::{ResizeTracker, TargetFrame, terminal_target_and_canvas},
     seek::{
         SeekCoordinator, advance_keyboard_seek_preview, mark_pending_seek_frame_displayed,
         progress_pending_seek, resize_pending_seek, resize_restart_position, seek_playback,
@@ -41,7 +40,7 @@ use super::{
 
 #[cfg(test)]
 use super::{
-    layout::{CanvasFrame, RESIZE_SETTLE_FOR, TargetFrame},
+    layout::{CanvasFrame, RESIZE_SETTLE_FOR},
     pointer::canvas_position as mouse_canvas_position,
     seek::{
         PendingSeek, is_end_seek, keyboard_preview_target, seek_from_progress_ratio, seek_position,
@@ -188,9 +187,7 @@ impl<W: Write> PlaybackSession<'_, W> {
 
             session.advance_keyboard_preview();
 
-            if session.reconcile_layout()? {
-                continue;
-            }
+            session.reconcile_layout()?;
 
             if let Some(outcome) = session
                 .interaction()
@@ -318,24 +315,16 @@ impl<W: Write> PlaybackSession<'_, W> {
         }
     }
 
-    fn reconcile_layout(&mut self) -> Result<bool> {
-        let (observed_target, observed_canvas) =
+    fn reconcile_layout(&mut self) -> Result<()> {
+        let (observed_target, current_canvas) =
             terminal_target_and_canvas(self.source.width, self.source.height);
-        let resize_ready = self.resize.settled_change(
-            self.view.target,
-            self.view.canvas,
-            observed_target,
-            observed_canvas,
-            Instant::now(),
-        );
-        let (current_target, current_canvas) =
-            resize_ready.unwrap_or((self.view.target, self.view.canvas));
-        if self.resize.is_pending() && resize_ready.is_none() {
-            self.view.output.flush()?;
-            thread::sleep(Duration::from_millis(8));
-            self.resume.maybe_checkpoint(Instant::now());
-            return Ok(true);
-        }
+        let now = Instant::now();
+        // Refit the decoded video into the new canvas immediately. Only the
+        // decoder output size waits for a stable target size.
+        let (width, height) = self.engine.video.requested_size();
+        let current_target =
+            self.resize
+                .decoder_target(TargetFrame { width, height }, observed_target, now);
 
         // Apply the final selection once on close. Do not reconnect live
         // or remote streams just to change a decoder preference.
@@ -343,7 +332,11 @@ impl<W: Write> PlaybackSession<'_, W> {
             && self.engine.acceleration != self.ui.options.hardware_acceleration
             && self.source.seekable
             && self.path.is_file();
-        if current_target != self.view.target || change_decoder {
+        if !change_decoder {
+            self.engine
+                .video
+                .request_size(current_target.width, current_target.height)?;
+        } else {
             let interrupted_seek = self.seeking.pending.take();
             let pending_resize_position = self
                 .seeking
@@ -364,11 +357,7 @@ impl<W: Write> PlaybackSession<'_, W> {
                 self.view.target,
                 self.source.fps,
                 resize_position,
-                if change_decoder {
-                    self.ui.options.hardware_acceleration
-                } else {
-                    self.engine.acceleration
-                },
+                self.ui.options.hardware_acceleration,
             )?;
             self.seeking.pending = Some(resize_pending_seek(
                 self.engine.video.seek_generation(),
@@ -377,7 +366,6 @@ impl<W: Write> PlaybackSession<'_, W> {
             ));
             self.resume.set_position(self.engine.position);
 
-            clear_screen_and_images(&mut self.view.output)?;
             self.view.reset_presented_frame();
             self.seeking.scrub_position = None;
             self.seeking.keyboard_commit_at = None;
@@ -388,13 +376,10 @@ impl<W: Write> PlaybackSession<'_, W> {
             self.view
                 .composited_frame
                 .resize(self.view.canvas.frame_len(), 0);
-            clear_screen_and_images(&mut self.view.output)?;
             self.view.reset_overlay_cache();
-            if self.view.have_frame {
-                self.render_current_frame()?;
-            }
+            self.view.dirty |= self.engine.paused || self.engine.next_frame_at <= now;
         }
-        Ok(false)
+        Ok(())
     }
 
     fn commit_keyboard_seek(&mut self) -> Result<()> {
@@ -473,7 +458,10 @@ impl<W: Write> PlaybackSession<'_, W> {
 
     fn present_or_wait(&mut self) -> Result<bool> {
         if self.engine.paused {
-            match self.engine.read_latest_frame(&mut self.view.frame)? {
+            match self
+                .engine
+                .read_latest_frame(&mut self.view.frame, &mut self.view.target)?
+            {
                 FrameStatus::NewFrame { pts } => {
                     self.engine.position = pts;
                     self.resume.set_position(self.engine.position);
@@ -507,7 +495,10 @@ impl<W: Write> PlaybackSession<'_, W> {
             return Ok(true);
         }
 
-        match self.engine.read_latest_frame(&mut self.view.frame)? {
+        match self
+            .engine
+            .read_latest_frame(&mut self.view.frame, &mut self.view.target)?
+        {
             FrameStatus::NewFrame { pts } => {
                 self.engine.position = pts;
                 self.resume.set_position(self.engine.position);

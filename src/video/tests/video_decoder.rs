@@ -291,3 +291,63 @@ fn video_seek_normalizes_nonzero_stream_start_time() {
     decoder.stop().expect("video decoder should stop");
     let _ = std::fs::remove_file(media);
 }
+
+#[test]
+fn changing_output_size_preserves_playback_and_frame_dimensions() {
+    let path = std::env::temp_dir().join(format!("enzo-resize-{}.mkv", std::process::id()));
+    if !Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=160x90:duration=3:rate=30",
+            "-c:v",
+            "ffv1",
+        ])
+        .arg(&path)
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        return;
+    }
+    let mut decoder = VideoDecoder::spawn_at(
+        &path,
+        64,
+        36,
+        30.,
+        Duration::ZERO,
+        false,
+        Default::default(),
+    )
+    .unwrap();
+    let generation = decoder.seek_generation();
+    let mut frame = vec![0; 64 * 36 * 3];
+    let mut previous = None;
+    for size in [(64, 36), (128, 72), (72, 128), (32, 18)] {
+        decoder.request_size(size.0, size.1).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            assert!(Instant::now() < deadline, "no frame at {size:?}");
+            match decoder.read_latest_frame(&mut frame).unwrap() {
+                FrameStatus::NewFrame { pts } => {
+                    let (w, h) = decoder.delivered_size;
+                    assert_eq!(frame.len(), frame_len(w, h).unwrap());
+                    assert!(previous.is_none_or(|old| pts > old));
+                    previous = Some(pts);
+                    if (w, h) == size {
+                        break;
+                    }
+                }
+                FrameStatus::NoFrame => thread::sleep(Duration::from_millis(2)),
+                FrameStatus::Ended => panic!("ended before resize"),
+            }
+        }
+        assert_eq!(decoder.seek_generation(), generation);
+    }
+    decoder.stop().unwrap();
+    let _ = fs::remove_file(path);
+}

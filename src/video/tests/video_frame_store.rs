@@ -14,6 +14,7 @@ fn stale_frame_is_not_published_after_seek_request() {
     let buffer = store_latest_frame(
         &state,
         frame,
+        (1, 1),
         "Software",
         Duration::from_secs(1),
         &seek_generation,

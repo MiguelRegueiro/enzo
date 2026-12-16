@@ -133,6 +133,8 @@ enum EnzoAcceleration {
 int enzo_video_backend_supported(int backend);
 int enzo_video_decoder_backend(const EnzoVideoDecoder *decoder);
 
+int enzo_video_decoder_resize(EnzoVideoDecoder *decoder, int width, int height);
+
 int enzo_video_decoder_open(
     const char *path,
     int out_width,

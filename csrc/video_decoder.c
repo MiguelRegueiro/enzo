@@ -305,6 +305,18 @@ static void close_hw_filter(EnzoVideoDecoder *decoder) {
     decoder->filter_src_format = AV_PIX_FMT_NONE;
 }
 
+int enzo_video_decoder_resize(EnzoVideoDecoder *decoder, int width, int height) {
+    if (!decoder || width <= 0 || height <= 0 || width > INT_MAX / 3 ||
+        (size_t)height > SIZE_MAX / 3 / (size_t)width) {
+        return -1;
+    }
+    close_hw_filter(decoder);
+    decoder->out_width = width;
+    decoder->out_height = height;
+    decoder->frame_bytes = (size_t)width * height * 3;
+    return 0;
+}
+
 int enzo_video_decoder_open(
     const char *path,
     int out_width,

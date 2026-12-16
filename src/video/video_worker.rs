@@ -12,8 +12,8 @@ use anyhow::Result;
 use super::{
     video_frame_decoder::{NativeFrame, NativeVideoDecoder},
     video_frame_store::{
-        LatestFrame, mark_ended, mark_error, new_frame_buffer, reset_frame_state,
-        store_latest_frame, validate_frame_guard,
+        LatestFrame, frame_len, frame_storage_len, mark_ended, mark_error, new_frame_buffer,
+        reset_frame_state, store_latest_frame, validate_frame_guard,
     },
     video_timing::{
         VIDEO_CLOCK_DROP_LAG, VIDEO_CLOCK_LEAD, master_clock_position, should_publish_late_frame,
@@ -35,7 +35,7 @@ pub(super) struct VideoThreadState {
 
 pub(super) fn run_video_decode_thread(
     mut native: NativeVideoDecoder,
-    frame_len: usize,
+    mut dimensions: (u32, u32),
     fps: f64,
     shared: VideoThreadState,
 ) {
@@ -52,12 +52,24 @@ pub(super) fn run_video_decode_thread(
     let mut started_at = Instant::now();
     let fallback_interval = 1.0 / fps.max(1.0);
     let mut fallback_pts = 0.0;
-    let mut buffer = match new_frame_buffer(frame_len) {
-        Ok(buffer) => buffer,
-        Err(error) => {
-            mark_error(&latest_frame, error.to_string());
-            return;
+    let mut buffer = Vec::new();
+    let prepare = |buffer: &mut Vec<u8>,
+                   dimensions: &mut (u32, u32),
+                   native: &mut NativeVideoDecoder|
+     -> Result<usize> {
+        let size = latest_frame
+            .lock()
+            .map_err(|_| anyhow::anyhow!("video frame state is poisoned"))?
+            .requested_size;
+        let len = frame_len(size.0, size.1)?;
+        if *dimensions != size {
+            native.resize(size.0, size.1)?;
+            *dimensions = size;
         }
+        if buffer.len() != frame_storage_len(len)? {
+            *buffer = new_frame_buffer(len)?;
+        }
+        Ok(len)
     };
     let mut seen_seek_generation = 0;
     let mut force_next_frame = false;
@@ -155,6 +167,13 @@ pub(super) fn run_video_decode_thread(
         } else {
             drop_before.map(|pts| pts.as_secs_f64()).unwrap_or(f64::NAN)
         };
+        let payload = match prepare(&mut buffer, &mut dimensions, &mut native) {
+            Ok(len) => len,
+            Err(error) => {
+                mark_error(&latest_frame, error.to_string());
+                break;
+            }
+        };
         let decode_started = Instant::now();
         let pts = match native.next_frame(
             &mut buffer,
@@ -182,7 +201,7 @@ pub(super) fn run_video_decode_thread(
         if force_next_frame || publish_late_frame {
             recovery_cost = Duration::ZERO;
         }
-        if let Err(error) = validate_frame_guard(&buffer, frame_len) {
+        if let Err(error) = validate_frame_guard(&buffer, payload) {
             mark_error(&latest_frame, error.to_string());
             break;
         }
@@ -302,6 +321,7 @@ pub(super) fn run_video_decode_thread(
         buffer = store_latest_frame(
             &latest_frame,
             buffer,
+            dimensions,
             native.backend(),
             pts_duration,
             &seek_generation,

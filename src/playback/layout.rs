@@ -52,54 +52,29 @@ impl CanvasFrame {
 
 #[derive(Default)]
 pub(super) struct ResizeTracker {
-    pending: Option<PendingResize>,
-}
-
-#[derive(Clone, Copy)]
-struct PendingResize {
-    target: TargetFrame,
-    canvas: CanvasFrame,
-    observed_at: Instant,
+    pending: Option<(TargetFrame, Instant)>,
 }
 
 impl ResizeTracker {
-    pub(super) fn settled_change(
+    pub(super) fn decoder_target(
         &mut self,
-        active_target: TargetFrame,
-        active_canvas: CanvasFrame,
-        observed_target: TargetFrame,
-        observed_canvas: CanvasFrame,
+        active: TargetFrame,
+        observed: TargetFrame,
         now: Instant,
-    ) -> Option<(TargetFrame, CanvasFrame)> {
-        if observed_target == active_target && observed_canvas == active_canvas {
+    ) -> TargetFrame {
+        if observed == active {
             self.pending = None;
-            return None;
-        }
-
-        match self.pending {
-            Some(resize)
-                if resize.target == observed_target && resize.canvas == observed_canvas =>
-            {
-                if now.duration_since(resize.observed_at) >= RESIZE_SETTLE_FOR {
-                    self.pending = None;
-                    Some((observed_target, observed_canvas))
-                } else {
-                    None
-                }
+        } else if let Some((target, since)) = self.pending
+            && target == observed
+        {
+            if now.duration_since(since) >= RESIZE_SETTLE_FOR {
+                self.pending = None;
+                return observed;
             }
-            _ => {
-                self.pending = Some(PendingResize {
-                    target: observed_target,
-                    canvas: observed_canvas,
-                    observed_at: now,
-                });
-                None
-            }
+        } else {
+            self.pending = Some((observed, now));
         }
-    }
-
-    pub(super) fn is_pending(&self) -> bool {
-        self.pending.is_some()
+        active
     }
 }
 

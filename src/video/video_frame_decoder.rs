@@ -5,7 +5,8 @@ use anyhow::{Context, Result, bail};
 use crate::decoder_backend::{
     backend_bindings::{
         EnzoVideoDecoderOpaque, enzo_video_decoder_backend, enzo_video_decoder_close,
-        enzo_video_decoder_next, enzo_video_decoder_open, enzo_video_decoder_seek,
+        enzo_video_decoder_next, enzo_video_decoder_open, enzo_video_decoder_resize,
+        enzo_video_decoder_seek,
     },
     backend_support::{ErrorBuffer, path_cstring},
 };
@@ -25,6 +26,15 @@ pub(super) enum NativeFrame {
 }
 
 impl NativeVideoDecoder {
+    pub(super) fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+        // SAFETY: only the decode thread owns this handle, between frame reads.
+        if unsafe { enzo_video_decoder_resize(self.0, width.try_into()?, height.try_into()?) } != 0
+        {
+            bail!("invalid video output size");
+        }
+        Ok(())
+    }
+
     pub(super) fn open(
         path: &Path,
         width: u32,

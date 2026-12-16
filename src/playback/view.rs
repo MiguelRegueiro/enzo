@@ -73,19 +73,14 @@ impl<W: Write> PlaybackView<W> {
     }
 
     pub(super) fn reset_presented_frame(&mut self) {
-        self.previous_image_id = None;
         self.have_frame = false;
         self.dirty = false;
         self.volume_redraw_at = None;
-        self.last_overlay_visible = false;
-        self.last_status_visible = false;
-        self.last_media_info_visible = false;
-        self.last_media_info_fps_visible = false;
-        self.last_help_visible = false;
+        // Keep the old image ID so the next upload retires it after drawing.
+        self.reset_overlay_cache();
     }
 
     pub(super) fn reset_overlay_cache(&mut self) {
-        self.previous_image_id = None;
         self.last_overlay_visible = false;
         self.last_status_visible = false;
         self.last_media_info_visible = false;
