@@ -323,10 +323,15 @@ pub(super) fn render_overlay_rgb(
 
 impl OverlayState {
     pub(crate) fn needs_compositing(&self) -> bool {
+        self.media_info.is_some() || self.needs_full_canvas()
+    }
+
+    // Only the read-only information panel can follow the video resolution.
+    // Interactive elements use the display canvas for pointer coordinates.
+    pub(crate) fn needs_full_canvas(&self) -> bool {
         self.options.is_some()
             || self.visible
             || self.status_message.is_some()
-            || self.media_info.is_some()
             || self.help_visible
             || self.playlist.open
     }

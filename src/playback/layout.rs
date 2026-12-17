@@ -60,6 +60,18 @@ impl CanvasFrame {
         }
     }
 
+    pub(super) fn scale_for_width(self, ui_scale: u8, width: u32) -> u32 {
+        (self.ui_scale_percent(ui_scale) * width + self.width / 2) / self.width
+    }
+
+    pub(super) fn can_scale_info(self, source: TargetFrame, ui_scale: u8) -> bool {
+        // Keep the normal 18px font at least 12px before terminal scaling.
+        let canvas = self.at_video_size(source);
+        canvas.width >= 420
+            && canvas.height >= 240
+            && self.scale_for_width(ui_scale, canvas.width) >= 66
+    }
+
     pub(super) fn ui_scale_percent(self, ui_scale: u8) -> u32 {
         let normal = u32::from(DEFAULT_UI_SCALE);
         (self.overlay_scale_percent * u32::from(ui_scale) + normal / 2) / normal

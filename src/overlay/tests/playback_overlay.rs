@@ -377,6 +377,53 @@ fn media_info_stacks_below_title_without_playback_controls() {
     let mut scratch = String::new();
     let mut acrylic = AcrylicScratch::default();
 
+    let mut state = OverlayState {
+        position: Duration::from_secs(30),
+        duration: Some(Duration::from_secs(120)),
+        paused: false,
+        visible: false,
+        playlist_previous_available: false,
+        playlist_next_available: false,
+        playlist: super::state::PlaylistMenuState::default(),
+        audio_available: false,
+        selected_audio: None,
+        audio_picker_open: false,
+        audio_picker_offset: 0,
+        audio_picker_focus: None,
+        audio_labels: Arc::default(),
+        subtitles_available: false,
+        selected_subtitle: None,
+        subtitle_picker_open: false,
+        subtitle_picker_offset: 0,
+        subtitle_picker_focus: None,
+        subtitle_labels: Arc::default(),
+        status_message: None,
+        media_title: Some(Arc::from("movie.mkv")),
+        media_info: Some(MediaInfoState {
+            info: MediaInfo::new(
+                "Matroska · 4.0 GiB".to_string(),
+                "HEVC · Main 10 · 3840×2160 · 59.94 fps".to_string(),
+                vec![
+                    "Source: E-AC-3 · 5.1 · 48 kHz | Output: PCM S16 · Stereo · 48 kHz".to_string(),
+                ],
+            ),
+            selected_audio: Some(0),
+            display_width: 1280,
+            display_height: 720,
+            display_paused: false,
+            decoder: "Software",
+            display_fps: Some(29.8),
+        }),
+        help_visible: false,
+        help_scroll_offset: 0,
+        options: None,
+    };
+    assert!(state.needs_compositing());
+    assert!(!state.needs_full_canvas());
+    state.visible = true;
+    assert!(state.needs_full_canvas());
+    state.visible = false;
+
     render_overlay_rgb(
         &mut frame,
         width,
@@ -384,48 +431,7 @@ fn media_info_stacks_below_title_without_playback_controls() {
         width as u16,
         height as u16,
         100,
-        OverlayState {
-            position: Duration::from_secs(30),
-            duration: Some(Duration::from_secs(120)),
-            paused: false,
-            visible: false,
-            playlist_previous_available: false,
-            playlist_next_available: false,
-            playlist: super::state::PlaylistMenuState::default(),
-            audio_available: false,
-            selected_audio: None,
-            audio_picker_open: false,
-            audio_picker_offset: 0,
-            audio_picker_focus: None,
-            audio_labels: Arc::default(),
-            subtitles_available: false,
-            selected_subtitle: None,
-            subtitle_picker_open: false,
-            subtitle_picker_offset: 0,
-            subtitle_picker_focus: None,
-            subtitle_labels: Arc::default(),
-            status_message: None,
-            media_title: Some(Arc::from("movie.mkv")),
-            media_info: Some(MediaInfoState {
-                info: MediaInfo::new(
-                    "Matroska · 4.0 GiB".to_string(),
-                    "HEVC · Main 10 · 3840×2160 · 59.94 fps".to_string(),
-                    vec![
-                        "Source: E-AC-3 · 5.1 · 48 kHz | Output: PCM S16 · Stereo · 48 kHz"
-                            .to_string(),
-                    ],
-                ),
-                selected_audio: Some(0),
-                display_width: 1280,
-                display_height: 720,
-                display_paused: false,
-                decoder: "Software",
-                display_fps: Some(29.8),
-            }),
-            help_visible: false,
-            help_scroll_offset: 0,
-            options: None,
-        },
+        state,
         &mut scratch,
         &mut acrylic,
         None,

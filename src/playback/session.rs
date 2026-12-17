@@ -417,8 +417,8 @@ impl<W: Write> PlaybackSession<'_, W> {
             terminal_target_and_canvas(self.source.width, self.source.height);
         let now = Instant::now();
         // Avoid software enlargement and transferring redundant pixels during
-        // unobstructed playback. Keep the display-sized target for captions and UI.
-        if self.view.video_only
+        // playback. Keep the display-sized target for captions and controls.
+        if self.view.use_native_size
             && !self.engine.paused
             && self.source.width < observed_target.width
             && self.source.height < observed_target.height
@@ -686,6 +686,10 @@ impl<W: Write> PlaybackSession<'_, W> {
             self.engine.position,
             &state,
             self.ui.options.ui_scale,
+            TargetFrame {
+                width: self.source.width,
+                height: self.source.height,
+            },
         )?;
         Ok(())
     }

@@ -109,3 +109,25 @@ fn video_only_canvas_does_not_enlarge_during_a_resize() {
         canvas
     );
 }
+
+#[test]
+fn scaled_info_preserves_display_size_and_rejects_tiny_text() {
+    let source = TargetFrame {
+        width: 1280,
+        height: 720,
+    };
+    let canvas = canvas_for_terminal(source.width, source.height, 120, 40, 1920, 1200);
+    let native = canvas.at_video_size(source);
+    assert_eq!(canvas.scale_for_width(120, native.width), 80);
+    assert_eq!(canvas.scale_for_width(120, canvas.width), 120);
+    assert!(canvas.can_scale_info(source, 120));
+    assert!(canvas.can_scale_info(source, 100));
+    assert!(!canvas.can_scale_info(source, 80));
+    assert!(!canvas.can_scale_info(
+        TargetFrame {
+            width: 640,
+            height: 360
+        },
+        120
+    ));
+}
