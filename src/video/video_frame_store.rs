@@ -3,7 +3,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicI32, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Result, anyhow, bail};
@@ -22,6 +22,7 @@ pub(super) struct LatestFrame {
     pub(super) ready: bool,
     pub(super) backend: &'static str,
     pub(super) pts: Duration,
+    pub(super) present_at: Option<Instant>,
     pub(super) seek_generation: i32,
     pub(super) ended: bool,
     pub(super) error: Option<String>,
@@ -82,7 +83,7 @@ pub(super) fn store_latest_frame(
     frame: Vec<u8>,
     dimensions: (u32, u32),
     backend: &'static str,
-    pts: Duration,
+    timing: (Duration, Option<Instant>),
     seek_generation: &AtomicI32,
     seen_seek_generation: i32,
 ) -> Vec<u8> {
@@ -107,7 +108,7 @@ pub(super) fn store_latest_frame(
     state.frame = Some(frame);
     state.backend = backend;
     state.ready = true;
-    state.pts = pts;
+    (state.pts, state.present_at) = timing;
     state.seek_generation = seen_seek_generation;
     state.ended = false;
     state.serial = state.serial.wrapping_add(1);

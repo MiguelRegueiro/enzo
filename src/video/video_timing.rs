@@ -8,6 +8,9 @@ use std::{
 };
 
 pub(super) const DISPLAY_RATE_WINDOW: Duration = Duration::from_secs(2);
+// Budget for compositing and transferring the pixels before the terminal
+// command is flushed. This is separate from the audio synchronization lead.
+pub(crate) const FRAME_PREPARE_AHEAD: Duration = Duration::from_millis(12);
 pub(super) const VIDEO_CLOCK_LEAD: Duration = Duration::from_millis(5);
 pub(super) const VIDEO_CLOCK_DROP_LAG: Duration = Duration::from_millis(75);
 pub(super) const CLOCK_DROP_STARVATION_LIMIT: Duration = Duration::from_millis(200);

@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed seeks near the end of short videos stopping before the requested frame.
 - Reduced playback stutter and prevented flicker and stretching when resizing the terminal.
 - Fixed inaccurate colors in videos with color matrix or range metadata and reduced rendering work for videos with black bars.
+- Reduced playback stutter in Kitty, Ghostty, and Kwi, especially when enlarging videos.
 
 ## [1.3.0] - 2026-10-09
 

@@ -70,3 +70,42 @@ fn canvas_caps_high_density_terminals() {
         }
     );
 }
+
+#[test]
+fn video_only_canvas_preserves_placement_and_letterbox_at_native_resolution() {
+    for (width, height, expected) in [
+        (1920, 1080, (1280, 720, 0, 0)),
+        (1920, 1200, (1280, 800, 0, 40)),
+        (1920, 900, (1536, 720, 128, 0)),
+    ] {
+        let canvas = canvas_for_terminal(1280, 720, 120, 40, width, height);
+        let smaller = canvas.at_video_size(TargetFrame {
+            width: 1280,
+            height: 720,
+        });
+        assert_eq!(
+            (
+                smaller.width,
+                smaller.height,
+                smaller.video_x,
+                smaller.video_y
+            ),
+            expected
+        );
+        assert_eq!((smaller.video_width, smaller.video_height), (1280, 720));
+        assert_eq!(smaller.area, canvas.area);
+        assert!(smaller.frame_len() <= canvas.frame_len());
+    }
+}
+
+#[test]
+fn video_only_canvas_does_not_enlarge_during_a_resize() {
+    let canvas = canvas_for_terminal(1280, 720, 80, 24, 640, 360);
+    assert_eq!(
+        canvas.at_video_size(TargetFrame {
+            width: 1280,
+            height: 720
+        }),
+        canvas
+    );
+}
