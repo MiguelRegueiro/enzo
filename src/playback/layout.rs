@@ -40,6 +40,22 @@ pub(super) struct CanvasFrame {
 }
 
 impl CanvasFrame {
+    // History redraws on input, so it can afford more pixels than live video.
+    // Keep the displayed UI size stable and bound the two RGB passes plus RGBA output.
+    pub(super) fn for_history(self) -> Self {
+        let size = cap_pixels(self.terminal_width, self.terminal_height, 2560, 1600);
+        Self {
+            width: size.width,
+            height: size.height,
+            video_x: 0,
+            video_y: 0,
+            video_width: size.width,
+            video_height: size.height,
+            overlay_scale_percent: self.scale_for_width(DEFAULT_UI_SCALE, size.width),
+            ..self
+        }
+    }
+
     /// Preserve the terminal's aspect ratio and cell placement while letting it
     /// enlarge the finished image. Only the letterbox bars need extra pixels.
     pub(super) fn at_video_size(self, target: TargetFrame) -> Self {

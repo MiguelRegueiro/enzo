@@ -13,6 +13,23 @@ use crate::{
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+// Sample at pixel centers with 8 fractional bits for bilinear interpolation.
+fn sample_axis(index: u32, length: u32, source: usize) -> (usize, u32) {
+    // History thumbnails are always smaller than the cached 256x144 image.
+    let pos = (2 * index + 1) * source as u32 * 128 / length - 128;
+    ((pos / 256) as usize, pos % 256)
+}
+
+fn thumbnail_pixel(image: &[u8], (x, fx): (usize, u32), (y, fy): (usize, u32)) -> [u8; 3] {
+    std::array::from_fn(|channel| {
+        let row = |offset: usize| {
+            let i = ((y + offset) * WIDTH + x) * 3 + channel;
+            u32::from(image[i]) * (256 - fx) + u32::from(image[i + 3]) * fx
+        };
+        ((row(0) * (256 - fy) + row(1) * fy + 32768) >> 16) as u8
+    })
+}
+
 pub(crate) enum Hit {
     Open,
     Row(usize),
@@ -296,13 +313,14 @@ impl RecentlyWatched {
                     if tw > 0 && x + tw <= w && ty + th <= h {
                         fill_solid_rect(&mut frame, w, h, x, ty, tw, th, TRACK_COLOR, 100);
                         if e.image.len() == WIDTH * HEIGHT * 3 {
+                            let columns: Vec<_> =
+                                (0..tw).map(|dx| sample_axis(dx, tw, WIDTH)).collect();
                             for dy in 0..th {
-                                for dx in 0..tw {
-                                    let src = (dy as usize * HEIGHT / th as usize * WIDTH
-                                        + dx as usize * WIDTH / tw as usize)
-                                        * 3;
-                                    let dst = (((ty + dy) * w + x + dx) * 3) as usize;
-                                    frame[dst..dst + 3].copy_from_slice(&e.image[src..src + 3]);
+                                let row = sample_axis(dy, th, HEIGHT);
+                                let start = (((ty + dy) * w + x) * 3) as usize;
+                                for (dst, &col) in frame[start..].chunks_exact_mut(3).zip(&columns)
+                                {
+                                    dst.copy_from_slice(&thumbnail_pixel(&e.image, col, row));
                                 }
                             }
                         }
@@ -475,6 +493,15 @@ fn unmatte(dst: &mut [u8], black: &[u8], white: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thumbnail_downsampling_blends_neighboring_pixels() {
+        let mut image = vec![0; WIDTH * HEIGHT * 3];
+        image[..3].copy_from_slice(&[255, 128, 64]);
+        let col = sample_axis(0, 128, WIDTH);
+        let row = sample_axis(0, 72, HEIGHT);
+        assert_eq!(thumbnail_pixel(&image, col, row), [64, 32, 16]);
+    }
+
     #[test]
     fn selected_card_keeps_left_margin_transparent() {
         let screen = RecentlyWatched::new(

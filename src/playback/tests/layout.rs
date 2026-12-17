@@ -131,3 +131,15 @@ fn scaled_info_preserves_display_size_and_rejects_tiny_text() {
         120
     ));
 }
+
+#[test]
+fn history_uses_native_qhd_without_changing_playback_or_cell_placement() {
+    let playback = canvas_for_terminal(16, 9, 200, 60, 2560, 1440);
+    let history = playback.for_history();
+    assert_eq!((playback.width, playback.height), (1920, 1080));
+    assert_eq!((history.width, history.height), (2560, 1440));
+    assert_eq!(history.area, playback.area);
+    assert_eq!(history.ui_scale_percent(100), 151);
+    let large = canvas_for_terminal(16, 9, 300, 90, 3840, 2160).for_history();
+    assert_eq!((large.width, large.height), (2560, 1440));
+}

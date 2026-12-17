@@ -73,7 +73,7 @@ pub(super) fn select_media(
                 dirty = true;
             }
         }
-        let (_, canvas) = terminal_target_and_canvas(16, 9);
+        let canvas = terminal_target_and_canvas(16, 9).1.for_history();
         let context = OverlayRenderContext {
             width: canvas.width,
             height: canvas.height,
