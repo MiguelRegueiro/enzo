@@ -26,6 +26,7 @@ fn explicit_config_path_is_loaded() {
         config,
         Config {
             volume_max: 180,
+            on_playback_end: Default::default(),
             resume: false,
             autoplay_next: false,
             accent_color: [0x10, 0x20, 0x30],

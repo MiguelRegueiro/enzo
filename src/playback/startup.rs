@@ -87,6 +87,14 @@ pub(crate) fn run(
         options.playback_controls_autohide = result.playback_controls_autohide;
         options.custom_playback_controls_autohide = result.custom_playback_controls_autohide;
         let next_path = match result.outcome {
+            PlaybackOutcome::Completed
+                if options
+                    .preferences
+                    .end_action(playlist_controls.next_available)
+                    == Some(crate::config::PlaybackEnd::RecentlyWatched) =>
+            {
+                recently_watched::select_media(&mut options, font_system)?
+            }
             PlaybackOutcome::ReturnToRecentlyWatched => {
                 recently_watched::select_media(&mut options, font_system)?
             }

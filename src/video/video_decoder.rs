@@ -158,6 +158,7 @@ impl VideoDecoder {
 
     pub(crate) fn request_stop(&self) {
         self.shared.stop.store(1, Ordering::Release);
+        self.wake_worker();
     }
 
     pub(crate) fn join(&mut self) -> Result<()> {
@@ -170,7 +171,10 @@ impl VideoDecoder {
     pub(crate) fn set_paused(&self, paused: bool) {
         self.shared
             .pause
-            .store(i32::from(paused), Ordering::Relaxed);
+            .store(i32::from(paused), Ordering::Release);
+        if !paused {
+            self.wake_worker();
+        }
     }
 
     pub(crate) fn display_fps(&self, now: Instant) -> Option<f64> {
@@ -206,7 +210,14 @@ impl VideoDecoder {
             state.serial = state.serial.wrapping_add(1);
             self.delivered_serial = state.serial;
         }
+        self.wake_worker();
         generation
+    }
+
+    fn wake_worker(&self) {
+        if let Some(worker) = &self.frame_thread {
+            worker.thread().unpark();
+        }
     }
 
     pub(crate) fn seek_frame(&self, generation: i32) -> Option<Duration> {
@@ -222,9 +233,7 @@ impl VideoDecoder {
         self.shared
             .released_seek_generation
             .store(generation, Ordering::Release);
-        self.shared
-            .pause
-            .store(i32::from(paused), Ordering::Release);
+        self.set_paused(paused);
     }
 
     pub(crate) fn set_audio_clock(&self, audio: Option<&AudioPlayer>) {

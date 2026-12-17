@@ -40,6 +40,7 @@ pub(crate) enum OptionsSetting {
     PanelOpacity,
     BackgroundBlur,
     AutoplayNext,
+    WhenPlaybackEnds,
     VolumeMax,
     PlaybackControlsAutohide,
     UiScale,
@@ -54,7 +55,12 @@ const SECTIONS: &[(&str, &[OptionsSetting])] = &[
     ),
     (
         "Playback",
-        &[AutoplayNext, VolumeMax, PlaybackControlsAutohide],
+        &[
+            AutoplayNext,
+            WhenPlaybackEnds,
+            VolumeMax,
+            PlaybackControlsAutohide,
+        ],
     ),
     ("Rendering", &[Acceleration]),
 ];
@@ -63,6 +69,7 @@ impl OptionsMenuState {
     fn overridden(&self, setting: OptionsSetting) -> bool {
         match setting {
             AutoplayNext => self.preferences.autoplay_overridden,
+            WhenPlaybackEnds => self.preferences.end_overridden,
             VolumeMax => self.preferences.volume_overridden,
             _ => false,
         }
@@ -106,6 +113,7 @@ pub(crate) struct SecondsInputState {
 pub(crate) enum OptionsAction {
     Section(i32),
     ToggleAutoplay,
+    CyclePlaybackEnd(i32),
     AdjustVolumeMax(i32),
     SetVolumeMax(u16),
     CycleAccent(i32),
@@ -365,6 +373,7 @@ pub(super) fn options_action(
         if contains(geometry.arrow(setting, direction), point) {
             return Some(match setting {
                 AutoplayNext => unreachable!(),
+                WhenPlaybackEnds => OptionsAction::CyclePlaybackEnd(direction),
                 VolumeMax => OptionsAction::AdjustVolumeMax(direction),
                 AccentColor => OptionsAction::CycleAccent(direction),
                 PanelOpacity => OptionsAction::AdjustOpacity(direction),
@@ -588,6 +597,11 @@ pub(super) fn draw_options_menu(
                 "",
             ),
             AutoplayNext => ("Autoplay next video", None, ""),
+            WhenPlaybackEnds => (
+                "When playback ends",
+                None,
+                state.preferences.on_playback_end.label(),
+            ),
             VolumeMax => (
                 "Maximum volume",
                 Some(format!("{}%", state.preferences.volume_max)),
@@ -630,7 +644,9 @@ pub(super) fn draw_options_menu(
         let enabled = state.preferences.autoplay_next;
         let status = if enabled { "On" } else { "Off" };
         if state.overridden(setting) {
-            let note = if setting == AutoplayNext {
+            let note = if setting == WhenPlaybackEnds {
+                format!("{} · CLI override", text)
+            } else if setting == AutoplayNext {
                 format!("{status}   ·   CLI override")
             } else {
                 "CLI override".to_string()

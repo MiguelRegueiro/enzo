@@ -185,6 +185,12 @@ impl ResumeTracker {
         Ok(())
     }
 
+    /// Allow a new checkpoint after replaying or seeking away from a completed frame.
+    pub(crate) fn resume_after_completion(&mut self) {
+        self.finished = false;
+        self.last_checkpoint_at = Instant::now();
+    }
+
     pub(crate) fn finish_without_saving(&mut self) {
         self.finished = true;
     }

@@ -9,6 +9,9 @@ resume = true
 # Continue with the next video in the folder when playback finishes.
 autoplay_next = true
 
+# When autoplay is off or the playlist ends: "hold", "recently_watched", or "exit".
+on_playback_end = "hold"
+
 # Prefer hardware decoding when available. Use "off" for software decoding.
 # Specific backends: "vaapi" (Linux/FreeBSD), "nvdec" (Linux),
 # "videotoolbox" (macOS). Unsupported choices fall back to software.

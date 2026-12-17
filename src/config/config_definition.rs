@@ -14,11 +14,44 @@ pub(crate) const DEFAULT_PLAYBACK_CONTROLS_AUTOHIDE: u16 = 2;
 pub(crate) const MAX_PLAYBACK_CONTROLS_AUTOHIDE: u16 = 9_999;
 const DEFAULT_VOLUME_MAX: u16 = MIN_VOLUME_MAX;
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PlaybackEnd {
+    #[default]
+    Hold,
+    RecentlyWatched,
+    Exit,
+}
+
+impl PlaybackEnd {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Hold => "Stay open",
+            Self::RecentlyWatched => "Recently watched",
+            Self::Exit => "Exit Enzo",
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Hold => "hold",
+            Self::RecentlyWatched => "recently_watched",
+            Self::Exit => "exit",
+        }
+    }
+
+    pub(crate) fn cycle(self, step: i32) -> Self {
+        let choices = [Self::Hold, Self::RecentlyWatched, Self::Exit];
+        choices[(self as i32 + step).rem_euclid(choices.len() as i32) as usize]
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Config {
     pub(crate) volume_max: u16,
     pub(crate) resume: bool,
     pub(crate) autoplay_next: bool,
+    pub(crate) on_playback_end: PlaybackEnd,
     pub(crate) accent_color: [u8; 3],
     pub(crate) custom_accent_color: Option<[u8; 3]>,
     pub(crate) ui_scale: u8,
@@ -37,6 +70,7 @@ struct ConfigFile {
     volume_max: Option<u16>,
     resume: Option<bool>,
     autoplay_next: Option<bool>,
+    on_playback_end: Option<PlaybackEnd>,
     accent_color: Option<String>,
     custom_accent_color: Option<String>,
     ui_scale: Option<u8>,
@@ -53,6 +87,7 @@ impl Default for Config {
             volume_max: DEFAULT_VOLUME_MAX,
             resume: true,
             autoplay_next: true,
+            on_playback_end: Default::default(),
             accent_color: DEFAULT_ACCENT_COLOR,
             custom_accent_color: None,
             ui_scale: DEFAULT_UI_SCALE,
@@ -104,6 +139,7 @@ impl Config {
             volume_max,
             resume: parsed.resume.unwrap_or(true),
             autoplay_next: parsed.autoplay_next.unwrap_or(true),
+            on_playback_end: parsed.on_playback_end.unwrap_or_default(),
             accent_color: parsed
                 .accent_color
                 .as_deref()

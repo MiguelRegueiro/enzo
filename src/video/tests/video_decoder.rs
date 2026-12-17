@@ -351,3 +351,65 @@ fn changing_output_size_preserves_playback_and_frame_dimensions() {
     decoder.stop().unwrap();
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn decoder_can_seek_again_after_eof_and_stop_while_held() {
+    if Command::new("ffmpeg").arg("-version").output().is_err() {
+        return;
+    }
+    let media = std::env::temp_dir().join(format!("enzo-replay-{}.mkv", std::process::id()));
+    let status = Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x36:duration=0.25:rate=12",
+            "-c:v",
+            "mpeg4",
+        ])
+        .arg(&media)
+        .status()
+        .unwrap();
+    if !status.success() {
+        return;
+    }
+    let mut decoder = VideoDecoder::spawn_at(
+        &media,
+        64,
+        36,
+        12.0,
+        Duration::ZERO,
+        false,
+        crate::config::Acceleration::Off,
+    )
+    .unwrap();
+    let mut frame = vec![];
+    for pass in 0..2 {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut displayed = false;
+        loop {
+            assert!(Instant::now() < deadline, "timed out on pass {pass}");
+            match decoder.read_latest_frame(&mut frame).unwrap() {
+                FrameStatus::Ended => break,
+                FrameStatus::NoFrame => thread::sleep(Duration::from_millis(2)),
+                FrameStatus::NewFrame { pts } => {
+                    if pass == 1 && !displayed {
+                        assert_eq!(pts, Duration::ZERO);
+                        decoder.release_seek(decoder.seek_generation(), false);
+                    }
+                    displayed = true;
+                }
+            }
+        }
+        assert!(displayed);
+        if pass == 0 {
+            decoder.seek(Duration::ZERO);
+        }
+    }
+    decoder.stop().unwrap();
+    fs::remove_file(media).unwrap();
+}

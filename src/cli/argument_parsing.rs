@@ -28,6 +28,7 @@ Options:
       --no-resume                Disable resume data and watch history
       --autoplay-next            Play next video when playback ends
       --no-autoplay-next         Do not play next video when playback ends
+      --on-playback-end MODE     hold (default), recently_watched, or exit
       --clear-resume             Remove playback state, history and thumbnails
 ";
 
@@ -79,6 +80,7 @@ fn parse_args_with_config_loader(
     let mut config_file = None::<PathBuf>;
     let mut volume_max = None::<u16>;
     let mut resume_enabled = None::<bool>;
+    let mut on_playback_end = None;
     let mut autoplay_next = None::<bool>;
     let mut clear_resume = false;
     let mut positionals = Vec::<OsString>::new();
@@ -131,6 +133,13 @@ fn parse_args_with_config_loader(
             config_file = Some(PathBuf::from(value));
             continue;
         }
+        if arg == "--on-playback-end" {
+            let value = args
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("--on-playback-end requires a mode"))?;
+            on_playback_end = Some(parse_playback_end(&value.to_string_lossy())?);
+            continue;
+        }
         if arg == "--volume-max" {
             let value = args
                 .next()
@@ -151,6 +160,10 @@ fn parse_args_with_config_loader(
         }
         if let Some(value) = arg_text.strip_prefix("--config=") {
             config_file = Some(PathBuf::from(value));
+            continue;
+        }
+        if let Some(value) = arg_text.strip_prefix("--on-playback-end=") {
+            on_playback_end = Some(parse_playback_end(value)?);
             continue;
         }
         if let Some(value) = arg_text.strip_prefix("--volume-max=") {
@@ -182,6 +195,7 @@ fn parse_args_with_config_loader(
             &config,
             autoplay_next,
             volume_max,
+            on_playback_end,
         ),
         resume_enabled: resume_enabled.unwrap_or(config.resume),
         accent_color: config.accent_color,
@@ -195,6 +209,16 @@ fn parse_args_with_config_loader(
         config_path: config_file.or_else(crate::config::config_path),
         clear_resume,
     }))
+}
+
+fn parse_playback_end(value: &str) -> Result<crate::config::PlaybackEnd> {
+    use crate::config::PlaybackEnd::*;
+    match value {
+        "hold" => Ok(Hold),
+        "recently_watched" => Ok(RecentlyWatched),
+        "exit" => Ok(Exit),
+        _ => bail!("--on-playback-end expects hold, recently_watched, or exit"),
+    }
 }
 
 fn parse_volume_max(value: impl AsRef<std::ffi::OsStr>) -> Result<u16> {

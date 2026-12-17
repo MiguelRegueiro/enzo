@@ -16,6 +16,7 @@ fn state() -> OptionsMenuState {
             &crate::config::Config::default(),
             None,
             None,
+            None,
         ),
         name: "Blue",
         position: 2,

@@ -30,9 +30,19 @@ pub(crate) fn save_accent_color(
 }
 
 pub(crate) fn save_acceleration(path: &Path, mode: super::Acceleration) -> Result<()> {
+    save_choice(
+        path,
+        "hardware_acceleration",
+        &mode.label().to_ascii_lowercase(),
+    )
+}
+
+pub(crate) fn save_playback_end(path: &Path, mode: super::PlaybackEnd) -> Result<()> {
+    save_choice(path, "on_playback_end", mode.key())
+}
+
+fn save_choice(path: &Path, key: &str, name: &str) -> Result<()> {
     save_config(path, |document| {
-        let key = "hardware_acceleration";
-        let name = mode.label().to_ascii_lowercase();
         if let Some(existing) = document.get_mut(key).and_then(|item| item.as_value_mut()) {
             let decor = existing.decor().clone();
             *existing = Value::from(name);
