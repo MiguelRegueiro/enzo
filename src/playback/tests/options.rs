@@ -92,7 +92,7 @@ fn ui_scale_changes_in_both_directions_and_is_saved() {
     menu.open();
     assert_eq!(menu.overlay_state().unwrap().ui_scale, 100);
 
-    menu.input(OptionsInput::Navigate(-2));
+    menu.input(OptionsInput::Navigate(-1));
     menu.input(OptionsInput::Cycle(-1));
     assert_eq!(menu.overlay_state().unwrap().ui_scale, 90);
 
@@ -167,9 +167,10 @@ fn normal_quit_and_close_save_valid_custom_color_drafts() {
 
 #[test]
 fn options_toggle_closes_from_every_setting() {
-    for steps in 0..5 {
+    for (section, steps) in [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (2, 0)] {
         let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, None);
         menu.open();
+        menu.input(OptionsInput::Section(section));
         menu.input(OptionsInput::Navigate(steps));
         assert_eq!(menu.input(OptionsInput::Character('S')), None);
         assert!(
@@ -550,7 +551,7 @@ fn playback_controls_autohide_saves_presets_never_and_custom_seconds() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(3));
+    menu.input(OptionsInput::Section(1));
     assert_eq!(
         menu.selected_setting,
         OptionsSetting::PlaybackControlsAutohide
@@ -594,7 +595,7 @@ fn autohide_custom_editor_keeps_quit_shortcuts_available() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(3));
+    menu.input(OptionsInput::Section(1));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("17".into()));
     assert_eq!(
@@ -620,12 +621,12 @@ fn navigating_away_saves_a_valid_custom_autohide_draft() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(3));
+    menu.input(OptionsInput::Section(1));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("42".into()));
-    menu.input(OptionsInput::Navigate(1));
+    menu.input(OptionsInput::Section(-1));
 
-    assert_eq!(menu.selected_setting, OptionsSetting::UiScale);
+    assert_eq!(menu.selected_setting, OptionsSetting::AccentColor);
     assert_eq!(menu.playback_controls_autohide, 42);
     assert_eq!(
         Config::load(Some(&path))
@@ -642,7 +643,7 @@ fn remembered_custom_autohide_survives_presets_and_restart() {
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(3));
+    menu.input(OptionsInput::Section(1));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("42".into()));
     menu.input(OptionsInput::Confirm);
@@ -688,7 +689,7 @@ fn acceleration_changes_persist_without_rewriting_other_settings() {
     .unwrap();
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
-    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Section(-1));
     assert_eq!(menu.selected_setting, OptionsSetting::Acceleration);
     menu.input(OptionsInput::Cycle(1));
     assert_eq!(menu.overlay_state().unwrap().hardware_acceleration, Off);

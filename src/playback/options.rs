@@ -181,7 +181,17 @@ impl OptionsMenu {
             }
             return Some(PlaybackOutcome::Quit);
         }
-        if let OptionsInput::Navigate(direction) = input {
+        let target = match input {
+            OptionsInput::Navigate(direction) => Some(self.selected_setting.navigate(direction)),
+            OptionsInput::Section(direction) => {
+                Some(self.selected_setting.change_section(direction))
+            }
+            _ => None,
+        };
+        if let Some(target) = target {
+            if target == self.selected_setting {
+                return None;
+            }
             if self.selected_setting == OptionsSetting::PlaybackControlsAutohide
                 && let Some(seconds) = state
                     .seconds_editor
@@ -191,7 +201,7 @@ impl OptionsMenu {
             {
                 self.set_playback_controls_autohide(seconds);
             }
-            self.selected_setting = self.selected_setting.navigate(direction);
+            self.selected_setting = target;
             self.open();
             return None;
         }
@@ -342,6 +352,9 @@ impl OptionsMenu {
             return;
         }
         match action {
+            OptionsAction::Section(direction) => {
+                self.input(OptionsInput::Section(direction));
+            }
             OptionsAction::Close => self.state = None,
             OptionsAction::CycleAccent(direction) => {
                 self.selected_setting = OptionsSetting::AccentColor;
