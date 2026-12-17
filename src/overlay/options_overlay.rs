@@ -215,28 +215,18 @@ impl OptionsGeometry {
     }
 
     fn focus_rect(&self, setting: OptionsSetting) -> HitboxRect {
-        let control = self.row(setting);
-        let compact = matches!(
-            setting,
-            OptionsSetting::AccentColor
-                | OptionsSetting::PlaybackControlsAutohide
-                | OptionsSetting::UiScale
-                | OptionsSetting::Acceleration
-        );
-        let arrow = self.arrow(setting, -1);
+        let row = self.row(setting);
+        let inset = self.pad / 2;
+        let scrollbar_gap = if self.visible < SECTIONS[self.section].1.len() {
+            inset
+        } else {
+            0
+        };
         HitboxRect {
-            left: arrow.right.saturating_add(self.pad / 2),
-            right: self.arrow(setting, 1).left.saturating_sub(self.pad / 2),
-            top: if compact {
-                arrow.top
-            } else {
-                control.top.saturating_add(self.pad / 4)
-            },
-            bottom: if compact {
-                arrow.bottom
-            } else {
-                control.bottom.saturating_sub(self.pad / 4)
-            },
+            left: self.panel.left + self.pad,
+            right: self.panel.right.saturating_sub(self.pad + scrollbar_gap),
+            top: row.top + inset,
+            bottom: row.bottom.saturating_sub(inset),
         }
     }
 }
@@ -450,9 +440,6 @@ pub(super) fn draw_options_menu(
         blur_radius,
         acrylic,
     );
-    let accent_label = format!("Accent color  {}/{}", state.position, state.count);
-    let opacity_label = format!("Panel opacity  {}%", state.panel_opacity);
-    let blur_label = format!("Background blur  {}px", state.background_blur);
     let autohide_label = "Controls auto-hide";
     let autohide_value = state.seconds_editor.as_ref().map_or_else(
         || {
@@ -541,50 +528,68 @@ pub(super) fn draw_options_menu(
         );
     }
     let focus = geometry.focus_rect(state.selected_setting);
-    fill_rounded_rect(frame, width, height, rounded(focus), TEXT_COLOR, 25);
+    fill_rounded_rect(frame, width, height, rounded(focus), TEXT_COLOR, 22);
     for &setting in geometry.items() {
         let row = geometry.row(setting);
         if row.bottom.saturating_sub(row.top) < geometry.text_height {
             continue;
         }
-        let (title, text) = match setting {
-            AccentColor => (accent_label.as_str(), state.name),
-            PanelOpacity => (opacity_label.as_str(), ""),
-            BackgroundBlur => (blur_label.as_str(), ""),
-            PlaybackControlsAutohide => (autohide_label, autohide_value.as_str()),
-            UiScale => ("UI scale", scale_value.as_str()),
-            Acceleration => ("Hardware acceleration", state.hardware_acceleration.label()),
+        let (title, detail, text) = match setting {
+            AccentColor => (
+                "Accent color",
+                Some(format!("{}/{}", state.position, state.count)),
+                state.name,
+            ),
+            PanelOpacity => (
+                "Panel opacity",
+                Some(format!("{}%", state.panel_opacity)),
+                "",
+            ),
+            BackgroundBlur => (
+                "Background blur",
+                Some(format!("{}px", state.background_blur)),
+                "",
+            ),
+            PlaybackControlsAutohide => (autohide_label, None, autohide_value.as_str()),
+            UiScale => ("UI scale", None, scale_value.as_str()),
+            Acceleration => (
+                "Hardware acceleration",
+                None,
+                state.hardware_acceleration.label(),
+            ),
         };
         let y = row.top + (geometry.pitch - geometry.text_height) / 2;
-        let left = geometry.line(0).left;
-        let fitted = fit_overlay_text(
-            &mut font,
-            title,
-            geometry.scale,
-            row.left.saturating_sub(left + geometry.pad),
-        );
-        draw_overlay_text(
-            font.as_deref_mut(),
-            frame,
-            width,
-            height,
-            left,
-            y,
-            geometry.scale,
-            &fitted,
-            if setting == state.selected_setting {
-                state.color
-            } else {
-                TEXT_COLOR
-            },
-            248,
-        );
+        let mut left = geometry.line(0).left;
+        for (part, alpha) in [(title, 248), (detail.as_deref().unwrap_or_default(), 170)] {
+            if part.is_empty() {
+                break;
+            }
+            let fitted = fit_overlay_text(
+                &mut font,
+                part,
+                geometry.scale,
+                row.left.saturating_sub(left + geometry.pad),
+            );
+            draw_overlay_text(
+                font.as_deref_mut(),
+                frame,
+                width,
+                height,
+                left,
+                y,
+                geometry.scale,
+                &fitted,
+                TEXT_COLOR,
+                alpha,
+            );
+            left += overlay_text_width(&mut font, &fitted, geometry.scale) + geometry.pad;
+        }
         let mut x = geometry.arrow(setting, -1).right + geometry.pad;
         let right = geometry.arrow(setting, 1).left.saturating_sub(geometry.pad);
         {
             for (direction, symbol) in [(-1, "<"), (1, ">")] {
                 let button = geometry.arrow(setting, direction);
-                fill_rounded_rect(frame, width, height, rounded(button), TRACK_COLOR, 76);
+                fill_rounded_rect(frame, width, height, rounded(button), TRACK_COLOR, 54);
                 let symbol_width = overlay_text_width(&mut font, symbol, geometry.scale);
                 let symbol_x = button.left
                     + (button
