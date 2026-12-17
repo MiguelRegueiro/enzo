@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Settings now groups controls into Appearance, Playback, and Rendering tabs, with side-by-side labels and values. Click a tab or use `Tab` and `Shift+Tab` to switch sections.
 - Updated the desktop icon and project logo.
 - Renamed Options to Settings and moved its shortcut from `o` to `S`.
 - Reassigned `o` to open the XDG file chooser from the launcher or during playback.

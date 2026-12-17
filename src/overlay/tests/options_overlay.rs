@@ -47,7 +47,7 @@ fn only_arrow_buttons_cycle_presets() {
     let state = state();
     let geometry = geometry(context, &state, &mut None);
     for direction in [-1, 1] {
-        let button = geometry.arrow(2, direction);
+        let button = geometry.arrow(AccentColor, direction);
         assert_eq!(
             options_action(
                 context,
@@ -58,7 +58,7 @@ fn only_arrow_buttons_cycle_presets() {
             Some(OptionsAction::CycleAccent(direction))
         );
     }
-    let row = geometry.row(2);
+    let row = geometry.row(AccentColor);
     assert_eq!(
         options_action(
             context,
@@ -72,7 +72,7 @@ fn only_arrow_buttons_cycle_presets() {
         options_action(
             context,
             &state,
-            point(geometry.arrow(2, -1).right + 1, row.top + 1),
+            point(geometry.arrow(AccentColor, -1).right + 1, row.top + 1),
             None
         ),
         None
@@ -121,10 +121,12 @@ fn custom_seconds_editor_aligns_with_hex_editor_arrow_gap() {
     });
     let geometry = geometry(context, &state, &mut None);
     let hex = geometry.editor_rect(state.name, &mut None);
-    let seconds = geometry.seconds_editor_rect(&mut None);
+    state.selected_setting = PlaybackControlsAutohide;
+    let playback = super::geometry(context, &state, &mut None);
+    let seconds = playback.seconds_editor_rect(&mut None);
     assert_eq!(
-        geometry.arrow(2, 1).left - hex.right,
-        geometry.arrow(8, 1).left - seconds.right
+        geometry.arrow(AccentColor, 1).left - hex.right,
+        playback.arrow(PlaybackControlsAutohide, 1).left - seconds.right
     );
 }
 
@@ -132,13 +134,12 @@ fn custom_seconds_editor_aligns_with_hex_editor_arrow_gap() {
 fn custom_editor_focus_matches_the_control_height() {
     let context = context(1280, 720);
     let state = state();
-    let geometry = geometry(context, &state, &mut None);
-    for (setting, row) in [
-        (OptionsSetting::AccentColor, 2),
-        (OptionsSetting::PlaybackControlsAutohide, 8),
-    ] {
+    for setting in [AccentColor, PlaybackControlsAutohide] {
+        let mut state = state.clone();
+        state.selected_setting = setting;
+        let geometry = super::geometry(context, &state, &mut None);
         let focus = geometry.focus_rect(setting);
-        let arrow = geometry.arrow(row, -1);
+        let arrow = geometry.arrow(setting, -1);
         assert_eq!((focus.top, focus.bottom), (arrow.top, arrow.bottom));
     }
 }
@@ -163,10 +164,10 @@ fn ui_scale_arrows_stay_clickable_in_a_short_terminal() {
     state.ui_scale = 200;
     state.selected_setting = OptionsSetting::UiScale;
     let geometry = geometry(context, &state, &mut None);
-    let row = geometry.row(10);
+    let row = geometry.row(UiScale);
     assert!(row.bottom - row.top >= geometry.text_height);
     for direction in [-1, 1] {
-        let button = geometry.arrow(10, direction);
+        let button = geometry.arrow(UiScale, direction);
         assert_eq!(
             options_action(
                 context,
@@ -200,7 +201,7 @@ fn panel_sizes_to_content_and_stays_bounded_on_small_canvases() {
         if height >= 200 {
             assert_eq!(
                 geometry.panel.bottom - geometry.panel.top,
-                geometry.pitch * 13 + geometry.pad * 2
+                geometry.pitch * 6 + geometry.pad * 2
             );
         }
     }
@@ -213,13 +214,35 @@ fn acceleration_arrows_are_visible_and_clickable_in_small_windows() {
         let mut state = state();
         state.selected_setting = OptionsSetting::Acceleration;
         let bounds = geometry(context, &state, &mut None);
-        let row = bounds.row(12);
+        let row = bounds.row(Acceleration);
         assert!(row.bottom - row.top >= bounds.text_height);
         for direction in [-1, 1] {
-            let arrow = bounds.arrow(12, direction);
+            let arrow = bounds.arrow(Acceleration, direction);
             assert_eq!(
                 options_action(context, &state, point(arrow.left + 1, arrow.top + 1), None),
                 Some(OptionsAction::CycleAcceleration(direction))
+            );
+        }
+    }
+}
+
+#[test]
+fn tabs_hit_the_same_position_across_sections() {
+    let ctx = context(1280, 720);
+    let mut state = state();
+    let layout = geometry(ctx, &state, &mut None);
+    for (i, (_, settings)) in SECTIONS.iter().enumerate() {
+        state.selected_setting = settings[0];
+        for j in 0..SECTIONS.len() {
+            let tab = layout.tab(j);
+            assert_eq!(
+                options_action(
+                    ctx,
+                    &state,
+                    point((tab.left + tab.right) / 2, tab.top + 1),
+                    None
+                ),
+                (i != j).then_some(OptionsAction::Section(j as i32 - i as i32))
             );
         }
     }

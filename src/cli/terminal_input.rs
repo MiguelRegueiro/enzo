@@ -47,6 +47,7 @@ pub(crate) struct PlaybackInput {
 pub(crate) enum OptionsInput {
     Cycle(i32),
     Navigate(i32),
+    Section(i32),
     Confirm,
     Close,
     Character(char),
@@ -99,8 +100,16 @@ pub(crate) fn options_input(key: &KeyEvent) -> Option<OptionsInput> {
     match key.code {
         KeyCode::Left => Some(OptionsInput::Cycle(-1)),
         KeyCode::Right => Some(OptionsInput::Cycle(1)),
-        KeyCode::Up | KeyCode::BackTab => Some(OptionsInput::Navigate(-1)),
-        KeyCode::Down | KeyCode::Tab => Some(OptionsInput::Navigate(1)),
+        KeyCode::BackTab => Some(OptionsInput::Section(-1)),
+        KeyCode::Tab => Some(OptionsInput::Section(
+            if key.modifiers.contains(KeyModifiers::SHIFT) {
+                -1
+            } else {
+                1
+            },
+        )),
+        KeyCode::Up => Some(OptionsInput::Navigate(-1)),
+        KeyCode::Down => Some(OptionsInput::Navigate(1)),
         KeyCode::Enter => Some(OptionsInput::Confirm),
         KeyCode::Backspace => Some(OptionsInput::Backspace),
         KeyCode::Delete => Some(OptionsInput::Delete),

@@ -111,11 +111,11 @@ Use `enzo --config FILE` to load a custom path instead. Command-line options ove
 
 See [`examples/config.toml`](examples/config.toml) for every setting and its defaults.
 
-Press `S` to open Settings. Changes save to the active config file; custom accent colors and auto-hide durations are remembered. Select **UI scale** and use the left and right arrows to resize the playback interface from 50% to 200% in 10-point steps. The default is 100%.
+Press `S` to open Settings. Click a tab or use `Tab` and `Shift+Tab` to switch sections. Use ↑ and ↓ to select a setting. Changes save to the active config file; custom accent colors and auto-hide durations are remembered. Select **UI scale** and use the left and right arrows to resize the playback interface from 50% to 200% in 10-point steps. The default is 100%.
 
 ### Hardware acceleration
 
-Enzo defaults to `hardware_acceleration = "auto"`. Press `i` or `I` to see the decoder in use. In **Settings → Hardware acceleration**, choose **Off** for software decoding or select a backend supported by your FFmpeg build. Changes apply when you close Settings for a seekable local file, or when you next open a stream.
+Enzo defaults to `hardware_acceleration = "auto"`. Press `i` or `I` to see the decoder in use. In **Settings → Rendering → Hardware acceleration**, choose **Off** for software decoding or select a backend supported by your FFmpeg build. Changes apply when you close Settings for a seekable local file, or when you next open a stream.
 
 | Platform | Automatic selection order |
 |---|---|

@@ -225,3 +225,17 @@ fn settings_wheel_navigates_rows_and_shift_wheel_adjusts_values() {
     assert_eq!(input(Moved, KeyModifiers::NONE), None);
     assert_eq!(input(Down(MouseButton::Left), KeyModifiers::NONE), None);
 }
+
+#[test]
+fn settings_tabs_accept_both_shift_tab_encodings() {
+    for (code, modifiers, step) in [
+        (KeyCode::Tab, KeyModifiers::NONE, 1),
+        (KeyCode::Tab, KeyModifiers::SHIFT, -1),
+        (KeyCode::BackTab, KeyModifiers::SHIFT, -1),
+    ] {
+        assert_eq!(
+            options_input(&KeyEvent::new(code, modifiers)),
+            Some(OptionsInput::Section(step))
+        );
+    }
+}

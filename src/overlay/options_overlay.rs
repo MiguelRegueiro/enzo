@@ -40,25 +40,31 @@ pub(crate) enum OptionsSetting {
     Acceleration,
 }
 
+use OptionsSetting::*;
+const SECTIONS: &[(&str, &[OptionsSetting])] = &[
+    (
+        "Appearance",
+        &[AccentColor, PanelOpacity, BackgroundBlur, UiScale],
+    ),
+    ("Playback", &[PlaybackControlsAutohide]),
+    ("Rendering", &[Acceleration]),
+];
+
 impl OptionsSetting {
+    fn section(self) -> usize {
+        SECTIONS
+            .iter()
+            .position(|(_, items)| items.contains(&self))
+            .unwrap()
+    }
     pub(crate) fn navigate(self, direction: i32) -> Self {
-        const SETTINGS: [OptionsSetting; 6] = [
-            OptionsSetting::AccentColor,
-            OptionsSetting::PanelOpacity,
-            OptionsSetting::BackgroundBlur,
-            OptionsSetting::PlaybackControlsAutohide,
-            OptionsSetting::UiScale,
-            OptionsSetting::Acceleration,
-        ];
-        let index = match self {
-            Self::AccentColor => 0,
-            Self::PanelOpacity => 1,
-            Self::BackgroundBlur => 2,
-            Self::PlaybackControlsAutohide => 3,
-            Self::UiScale => 4,
-            Self::Acceleration => 5,
-        };
-        SETTINGS[(index + direction).rem_euclid(SETTINGS.len() as i32) as usize]
+        let items = SECTIONS[self.section()].1;
+        let index = items.iter().position(|item| *item == self).unwrap();
+        items[(index as i32 + direction).rem_euclid(items.len() as i32) as usize]
+    }
+    pub(crate) fn change_section(self, direction: i32) -> Self {
+        let index = (self.section() as i32 + direction).rem_euclid(SECTIONS.len() as i32) as usize;
+        SECTIONS[index].1[0]
     }
 }
 
@@ -79,6 +85,7 @@ pub(crate) struct SecondsInputState {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum OptionsAction {
+    Section(i32),
     CycleAccent(i32),
     AdjustOpacity(i32),
     SetOpacity(u8),
@@ -93,6 +100,10 @@ pub(crate) enum OptionsAction {
 }
 
 struct OptionsGeometry {
+    section: usize,
+    first: usize,
+    visible: usize,
+    control_width: u32,
     panel: HitboxRect,
     pad: u32,
     pitch: u32,
@@ -103,7 +114,7 @@ struct OptionsGeometry {
 const SELECTED_FIELD_STROKE_WIDTH: f64 = 1.5;
 
 impl OptionsGeometry {
-    fn row(&self, index: u32) -> HitboxRect {
+    fn line(&self, index: u32) -> HitboxRect {
         let bottom = self
             .panel
             .bottom
@@ -111,15 +122,38 @@ impl OptionsGeometry {
             .max(self.panel.top);
         let top = (self.panel.top + self.pad + index * self.pitch).min(bottom);
         HitboxRect {
-            left: self.panel.left + self.pad,
-            right: self.panel.right.saturating_sub(self.pad),
+            left: self.panel.left + self.pad * 2,
+            right: self.panel.right.saturating_sub(self.pad * 2),
             top,
             bottom: (top + self.pitch).min(bottom),
         }
     }
 
-    fn arrow(&self, row_index: u32, direction: i32) -> HitboxRect {
-        let row = self.row(row_index);
+    fn tab(&self, index: usize) -> HitboxRect {
+        let line = self.line(1);
+        let w = line.right.saturating_sub(line.left);
+        let edge = |i: usize| line.left + w * i as u32 / SECTIONS.len() as u32;
+        HitboxRect {
+            left: edge(index),
+            right: edge(index + 1),
+            ..line
+        }
+    }
+    fn items(&self) -> &'static [OptionsSetting] {
+        &SECTIONS[self.section].1[self.first..self.first + self.visible]
+    }
+    fn row(&self, setting: OptionsSetting) -> HitboxRect {
+        let index = self
+            .items()
+            .iter()
+            .position(|item| *item == setting)
+            .unwrap();
+        let mut line = self.line(2 + index as u32);
+        line.left = line.right.saturating_sub(self.control_width);
+        line
+    }
+    fn arrow(&self, setting: OptionsSetting, direction: i32) -> HitboxRect {
+        let row = self.row(setting);
         let size = (self.text_height + self.pad)
             .min(row.right.saturating_sub(row.left) / 3)
             .min(row.bottom.saturating_sub(row.top));
@@ -143,9 +177,9 @@ impl OptionsGeometry {
     }
 
     fn editor_rect(&self, name: &str, font: &mut Option<&mut FontRenderer>) -> HitboxRect {
-        let row = self.row(2);
-        let right = self.arrow(2, 1).left.saturating_sub(self.pad / 2);
-        let minimum_left = self.arrow(2, -1).right
+        let row = self.row(AccentColor);
+        let right = self.arrow(AccentColor, 1).left.saturating_sub(self.pad / 2);
+        let minimum_left = self.arrow(AccentColor, -1).right
             + self.text_height
             + self.pad * 3
             + overlay_text_width(font, name, self.scale);
@@ -159,11 +193,14 @@ impl OptionsGeometry {
     }
 
     fn seconds_editor_rect(&self, font: &mut Option<&mut FontRenderer>) -> HitboxRect {
-        let right = self.arrow(8, 1).left.saturating_sub(self.pad / 2);
+        let right = self
+            .arrow(PlaybackControlsAutohide, 1)
+            .left
+            .saturating_sub(self.pad / 2);
         let left = right
             .saturating_sub(overlay_text_width(font, "9999s", self.scale) + self.pad * 2)
             .max(
-                self.arrow(8, -1)
+                self.arrow(PlaybackControlsAutohide, -1)
                     .right
                     .saturating_add(self.pad * 2)
                     .saturating_add(overlay_text_width(font, "Custom", self.scale))
@@ -172,22 +209,13 @@ impl OptionsGeometry {
         HitboxRect {
             left,
             right,
-            top: self.arrow(8, -1).top,
-            bottom: self.arrow(8, -1).bottom,
+            top: self.arrow(PlaybackControlsAutohide, -1).top,
+            bottom: self.arrow(PlaybackControlsAutohide, -1).bottom,
         }
     }
 
     fn focus_rect(&self, setting: OptionsSetting) -> HitboxRect {
-        let selected_row = match setting {
-            OptionsSetting::AccentColor => 1,
-            OptionsSetting::PanelOpacity => 3,
-            OptionsSetting::BackgroundBlur => 5,
-            OptionsSetting::PlaybackControlsAutohide => 7,
-            OptionsSetting::UiScale => 9,
-            OptionsSetting::Acceleration => 11,
-        };
-        let control_index = selected_row + 1;
-        let control = self.row(control_index);
+        let control = self.row(setting);
         let compact = matches!(
             setting,
             OptionsSetting::AccentColor
@@ -195,13 +223,10 @@ impl OptionsGeometry {
                 | OptionsSetting::UiScale
                 | OptionsSetting::Acceleration
         );
-        let arrow = self.arrow(control_index, -1);
+        let arrow = self.arrow(setting, -1);
         HitboxRect {
             left: arrow.right.saturating_add(self.pad / 2),
-            right: self
-                .arrow(control_index, 1)
-                .left
-                .saturating_sub(self.pad / 2),
+            right: self.arrow(setting, 1).left.saturating_sub(self.pad / 2),
             top: if compact {
                 arrow.top
             } else {
@@ -221,31 +246,64 @@ fn geometry(
     state: &OptionsMenuState,
     font: &mut Option<&mut FontRenderer>,
 ) -> OptionsGeometry {
-    let rows = 13 + u32::from(state.error.is_some());
+    let section = state.selected_setting.section();
+    let items = SECTIONS[section].1;
+    let selected = items
+        .iter()
+        .position(|item| *item == state.selected_setting)
+        .unwrap();
     let available_height = context.height.saturating_sub(8);
+    let available_width = context.width.saturating_sub(8);
+    let header = 2 + u32::from(state.error.is_some());
     let mut size = text_size(context.width, context.height, context.scale_percent);
-    let (scale, text_height, pad, pitch) = loop {
+    let (scale, text_height, pad, pitch, width, control_width) = loop {
         let scale = bitmap_scale_for_text_size(size);
         let text_height = font
             .as_deref_mut()
             .and_then(|font| font.set_pixel_size(size).then(|| font.line_height()))
             .unwrap_or(7 * scale);
-        let row_height = text_height.max(size);
-        let fitted_pad = available_height.saturating_sub(row_height * rows) / (rows * 2 + 2);
-        let pad = (size / 2).max(4).min(fitted_pad.max(2));
-        let pitch = row_height + pad * 2;
-        if pitch * rows + pad * 2 <= available_height || size == 1 {
-            break (scale, text_height, pad, pitch);
+        let pad = (size / 2).max(2);
+        let pitch = text_height + pad * 3;
+        let control_width = (size * 15)
+            .max(overlay_text_width(font, "Custom#ffffff", scale) + text_height * 3 + pad * 8);
+        let label_width = overlay_text_width(font, "Hardware acceleration", scale)
+            .max(overlay_text_width(font, "Background blur  24px", scale));
+        let width = (size * 29).max(label_width + control_width + pad * 6);
+        if size == 1
+            || (width <= available_width && pitch * (header + 1) + pad * 2 <= available_height)
+        {
+            break (
+                scale,
+                text_height,
+                pad,
+                pitch,
+                width.min(available_width),
+                control_width,
+            );
         }
         size -= 1;
     };
-    let width = (size * 18 + pad * 2)
-        .max(overlay_text_width(font, "Custom#ffffff", scale) + pitch * 2 + text_height + pad * 6)
-        .min(context.width.saturating_sub(8));
-    let height = (pitch * rows + pad * 2).min(available_height);
+    let capacity =
+        ((available_height.saturating_sub(pad * 2) / pitch).saturating_sub(header) as usize).max(1);
+    let visible = capacity.min(items.len());
+    let first = selected
+        .saturating_sub(visible / 2)
+        .min(items.len() - visible);
+    let height = ((header + visible as u32) * pitch + pad * 2).min(available_height);
     let left = context.width.saturating_sub(width) / 2;
-    let top = context.height.saturating_sub(height) / 2;
+    // Keep the tabs under the pointer when the new section has fewer rows.
+    let longest = SECTIONS
+        .iter()
+        .map(|(_, items)| items.len())
+        .max()
+        .unwrap_or(1);
+    let full_height = (header + capacity.min(longest) as u32) * pitch + pad * 2;
+    let top = context.height.saturating_sub(full_height) / 2;
     OptionsGeometry {
+        section,
+        first,
+        visible,
+        control_width,
         panel: HitboxRect {
             left,
             top,
@@ -273,47 +331,45 @@ pub(super) fn options_action(
     if !contains(geometry.panel, point) {
         return Some(OptionsAction::Close);
     }
+    for index in 0..SECTIONS.len() {
+        if index != geometry.section && contains(geometry.tab(index), point) {
+            return Some(OptionsAction::Section(
+                index as i32 - geometry.section as i32,
+            ));
+        }
+    }
+    let setting = *geometry
+        .items()
+        .iter()
+        .find(|&&item| contains(geometry.row(item), point))?;
     for direction in [-1, 1] {
-        if contains(geometry.arrow(2, direction), point) {
-            return Some(OptionsAction::CycleAccent(direction));
-        }
-        if contains(geometry.arrow(4, direction), point) {
-            return Some(OptionsAction::AdjustOpacity(direction));
-        }
-    }
-    let opacity_track = value_track(&geometry, 4);
-    if contains(opacity_track, point) {
-        let width = opacity_track
-            .right
-            .saturating_sub(opacity_track.left)
-            .max(1);
-        let offset = point.x.saturating_sub(opacity_track.left).min(width);
-        return Some(OptionsAction::SetOpacity(((offset * 100) / width) as u8));
-    }
-    for direction in [-1, 1] {
-        if contains(geometry.arrow(6, direction), point) {
-            return Some(OptionsAction::AdjustBlur(direction));
-        }
-        if contains(geometry.arrow(8, direction), point) {
-            return Some(OptionsAction::CycleAutohide(direction));
-        }
-        if contains(geometry.arrow(12, direction), point) {
-            return Some(OptionsAction::CycleAcceleration(direction));
-        }
-        if contains(geometry.arrow(10, direction), point) {
-            return Some(OptionsAction::AdjustUiScale(direction));
+        if contains(geometry.arrow(setting, direction), point) {
+            return Some(match setting {
+                AccentColor => OptionsAction::CycleAccent(direction),
+                PanelOpacity => OptionsAction::AdjustOpacity(direction),
+                BackgroundBlur => OptionsAction::AdjustBlur(direction),
+                PlaybackControlsAutohide => OptionsAction::CycleAutohide(direction),
+                UiScale => OptionsAction::AdjustUiScale(direction),
+                Acceleration => OptionsAction::CycleAcceleration(direction),
+            });
         }
     }
-    let blur_track = value_track(&geometry, 6);
-    if contains(blur_track, point) {
-        let width = blur_track.right.saturating_sub(blur_track.left).max(1);
-        let offset = point.x.saturating_sub(blur_track.left).min(width);
-        return Some(OptionsAction::SetBlur(((offset * 24) / width) as u8));
+    let track = value_track(&geometry, setting);
+    if contains(track, point) {
+        let offset = point.x - track.left;
+        let value = |max| (offset * max / (track.right - track.left)) as u8;
+        match setting {
+            PanelOpacity => return Some(OptionsAction::SetOpacity(value(100))),
+            BackgroundBlur => return Some(OptionsAction::SetBlur(value(24))),
+            PlaybackControlsAutohide if state.seconds_editor.is_some() => {
+                return Some(OptionsAction::SecondsCursor);
+            }
+            _ => {}
+        }
     }
-    if state.seconds_editor.is_some() && contains(geometry.row(8), point) {
-        return Some(OptionsAction::SecondsCursor);
-    }
-    if let Some(editor) = &state.editor {
+    if setting == AccentColor
+        && let Some(editor) = &state.editor
+    {
         let row = geometry.editor_rect(state.name, &mut font);
         if contains(row, point) {
             let x = point.x.saturating_sub(row.left);
@@ -331,7 +387,7 @@ pub(super) fn options_action(
     None
 }
 
-fn value_track(geometry: &OptionsGeometry, row_index: u32) -> HitboxRect {
+fn value_track(geometry: &OptionsGeometry, row_index: OptionsSetting) -> HitboxRect {
     let row = geometry.row(row_index);
     HitboxRect {
         left: geometry
@@ -385,7 +441,10 @@ pub(super) fn draw_options_menu(
         frame,
         width,
         height,
-        rounded(geometry.panel),
+        RoundedRect {
+            radius: f64::from(geometry.pad),
+            ..rounded(geometry.panel)
+        },
         PANEL_COLOR,
         panel_alpha,
         blur_radius,
@@ -394,7 +453,7 @@ pub(super) fn draw_options_menu(
     let accent_label = format!("Accent color  {}/{}", state.position, state.count);
     let opacity_label = format!("Panel opacity  {}%", state.panel_opacity);
     let blur_label = format!("Background blur  {}px", state.background_blur);
-    let autohide_label = "Playback controls auto-hide";
+    let autohide_label = "Controls auto-hide";
     let autohide_value = state.seconds_editor.as_ref().map_or_else(
         || {
             if autohide_choice(state.playback_controls_autohide) == 4 {
@@ -406,38 +465,126 @@ pub(super) fn draw_options_menu(
         |_| "Custom".to_owned(),
     );
     let scale_value = format!("{}%", state.ui_scale);
-    let mut rows = vec![
-        "Settings",
-        &accent_label,
-        state.name,
-        &opacity_label,
-        "",
-        &blur_label,
-        "",
-        autohide_label,
-        &autohide_value,
-        "UI scale",
-        &scale_value,
-        "Hardware acceleration",
-        state.hardware_acceleration.label(),
-    ];
+    let mut label = |frame: &mut [u8], rect: HitboxRect, text: &str, color, alpha, center: bool| {
+        let w = rect.right.saturating_sub(rect.left);
+        let fitted = fit_overlay_text(&mut font, text, geometry.scale, w);
+        let x = if center {
+            rect.left + w.saturating_sub(overlay_text_width(&mut font, &fitted, geometry.scale)) / 2
+        } else {
+            rect.left
+        };
+        let y = rect.top + (geometry.pitch - geometry.text_height) / 2;
+        draw_overlay_text(
+            font.as_deref_mut(),
+            frame,
+            width,
+            height,
+            x,
+            y,
+            geometry.scale,
+            &fitted,
+            color,
+            alpha,
+        );
+    };
+    label(frame, geometry.line(0), "Settings", TEXT_COLOR, 255, false);
     if let Some(error) = &state.error {
-        rows.push(error);
+        label(
+            frame,
+            geometry.line(2 + geometry.visible as u32),
+            error,
+            TEXT_COLOR,
+            255,
+            false,
+        );
+    }
+    for (i, (name, _)) in SECTIONS.iter().enumerate() {
+        let tab = geometry.tab(i);
+        let active = i == geometry.section;
+        label(
+            frame,
+            tab,
+            name,
+            if active { state.color } else { TEXT_COLOR },
+            if active { 255 } else { 180 },
+            true,
+        );
+        fill_solid_rect(
+            frame,
+            width,
+            height,
+            tab.left,
+            tab.bottom.saturating_sub(2),
+            tab.right.saturating_sub(tab.left),
+            2,
+            if active { state.color } else { TEXT_COLOR },
+            if active { 255 } else { 32 },
+        );
+    }
+    let total = SECTIONS[geometry.section].1.len() as u32;
+    let visible = geometry.visible as u32;
+    if visible < total {
+        let h = visible * geometry.pitch;
+        let x = geometry.panel.right.saturating_sub(geometry.pad);
+        let y = geometry.line(2).top;
+        fill_solid_rect(frame, width, height, x, y, 3, h, TEXT_COLOR, 40);
+        fill_solid_rect(
+            frame,
+            width,
+            height,
+            x,
+            y + h * geometry.first as u32 / total,
+            3,
+            h * visible / total,
+            state.color,
+            220,
+        );
     }
     let focus = geometry.focus_rect(state.selected_setting);
-    fill_rounded_rect(frame, width, height, rounded(focus), TEXT_COLOR, 32);
-    for (index, text) in rows.into_iter().enumerate() {
-        let row = geometry.row(index as u32);
+    fill_rounded_rect(frame, width, height, rounded(focus), TEXT_COLOR, 25);
+    for &setting in geometry.items() {
+        let row = geometry.row(setting);
         if row.bottom.saturating_sub(row.top) < geometry.text_height {
             continue;
         }
-        let y = row.top + (row.bottom - row.top - geometry.text_height) / 2;
-        let mut x = row.left + geometry.pad;
-        let mut right = row.right.saturating_sub(geometry.pad);
-        if matches!(index, 2 | 4 | 6 | 8 | 10 | 12) {
+        let (title, text) = match setting {
+            AccentColor => (accent_label.as_str(), state.name),
+            PanelOpacity => (opacity_label.as_str(), ""),
+            BackgroundBlur => (blur_label.as_str(), ""),
+            PlaybackControlsAutohide => (autohide_label, autohide_value.as_str()),
+            UiScale => ("UI scale", scale_value.as_str()),
+            Acceleration => ("Hardware acceleration", state.hardware_acceleration.label()),
+        };
+        let y = row.top + (geometry.pitch - geometry.text_height) / 2;
+        let left = geometry.line(0).left;
+        let fitted = fit_overlay_text(
+            &mut font,
+            title,
+            geometry.scale,
+            row.left.saturating_sub(left + geometry.pad),
+        );
+        draw_overlay_text(
+            font.as_deref_mut(),
+            frame,
+            width,
+            height,
+            left,
+            y,
+            geometry.scale,
+            &fitted,
+            if setting == state.selected_setting {
+                state.color
+            } else {
+                TEXT_COLOR
+            },
+            248,
+        );
+        let mut x = geometry.arrow(setting, -1).right + geometry.pad;
+        let right = geometry.arrow(setting, 1).left.saturating_sub(geometry.pad);
+        {
             for (direction, symbol) in [(-1, "<"), (1, ">")] {
-                let button = geometry.arrow(index as u32, direction);
-                fill_rounded_rect(frame, width, height, rounded(button), TRACK_COLOR, 100);
+                let button = geometry.arrow(setting, direction);
+                fill_rounded_rect(frame, width, height, rounded(button), TRACK_COLOR, 76);
                 let symbol_width = overlay_text_width(&mut font, symbol, geometry.scale);
                 let symbol_x = button.left
                     + (button
@@ -459,9 +606,7 @@ pub(super) fn draw_options_menu(
                 );
             }
         }
-        if index == 2 {
-            x = geometry.arrow(2, -1).right + geometry.pad;
-            right = geometry.arrow(2, 1).left.saturating_sub(geometry.pad);
+        if setting == AccentColor {
             let swatch = HitboxRect {
                 left: x,
                 right: (x + geometry.text_height).min(right),
@@ -474,12 +619,10 @@ pub(super) fn draw_options_menu(
             fill_rounded_rect(frame, width, height, rounded(swatch), swatch_color, 255);
             x += geometry.text_height + geometry.pad;
         }
-        if matches!(index, 8 | 10 | 12) {
-            x = geometry.arrow(index as u32, -1).right + geometry.pad * 2;
-            right = geometry
-                .arrow(index as u32, 1)
-                .left
-                .saturating_sub(geometry.pad);
+        if setting != AccentColor
+            && !(setting == PlaybackControlsAutohide && state.seconds_editor.is_some())
+        {
+            x += right.saturating_sub(x + overlay_text_width(&mut font, text, geometry.scale)) / 2;
         }
         let fitted = fit_overlay_text(&mut font, text, geometry.scale, right.saturating_sub(x));
         draw_overlay_text(
@@ -491,20 +634,10 @@ pub(super) fn draw_options_menu(
             y,
             geometry.scale,
             &fitted,
-            match index {
-                1 if state.selected_setting == OptionsSetting::AccentColor => state.color,
-                3 if state.selected_setting == OptionsSetting::PanelOpacity => state.color,
-                5 if state.selected_setting == OptionsSetting::BackgroundBlur => state.color,
-                7 if state.selected_setting == OptionsSetting::PlaybackControlsAutohide => {
-                    state.color
-                }
-                11 if state.selected_setting == OptionsSetting::Acceleration => state.color,
-                9 if state.selected_setting == OptionsSetting::UiScale => state.color,
-                _ => TEXT_COLOR,
-            },
+            TEXT_COLOR,
             248,
         );
-        if index == 8 {
+        if setting == PlaybackControlsAutohide {
             if let Some(editor) = &state.seconds_editor {
                 let field = geometry.seconds_editor_rect(&mut font);
                 fill_rounded_rect(frame, width, height, rounded(field), TRACK_COLOR, 60);
@@ -561,12 +694,12 @@ pub(super) fn draw_options_menu(
             }
             continue;
         }
-        if let Some((value, maximum)) = match index {
-            4 => Some((state.panel_opacity, 100)),
-            6 => Some((state.background_blur, 24)),
+        if let Some((value, maximum)) = match setting {
+            PanelOpacity => Some((state.panel_opacity, 100)),
+            BackgroundBlur => Some((state.background_blur, 24)),
             _ => None,
         } {
-            let track = value_track(&geometry, index as u32);
+            let track = value_track(&geometry, setting);
             const SLIDER_HEIGHT: u32 = 5;
             let track_y = y + geometry.text_height.saturating_sub(SLIDER_HEIGHT) / 2;
             fill_rounded_rect(
@@ -584,10 +717,7 @@ pub(super) fn draw_options_menu(
                 180,
             );
             let filled = slider_handle_x(track, value, maximum);
-            let slider_focused = matches!(
-                (index, state.selected_setting),
-                (4, OptionsSetting::PanelOpacity) | (6, OptionsSetting::BackgroundBlur)
-            );
+            let slider_focused = setting == state.selected_setting;
             fill_rounded_rect(
                 frame,
                 width,
@@ -633,12 +763,12 @@ pub(super) fn draw_options_menu(
                 );
             }
         }
-        if index == 2
+        if setting == AccentColor
             && let Some(editor) = &state.editor
         {
             let field = HitboxRect {
-                top: geometry.arrow(2, -1).top,
-                bottom: geometry.arrow(2, -1).bottom,
+                top: geometry.arrow(AccentColor, -1).top,
+                bottom: geometry.arrow(AccentColor, -1).bottom,
                 ..geometry.editor_rect(state.name, &mut font)
             };
             let empty = editor.text.len() == 1;
