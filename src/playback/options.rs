@@ -89,6 +89,7 @@ impl OptionsMenu {
                 &crate::config::Config::default(),
                 None,
                 None,
+                None,
             ),
             color,
             path,
@@ -184,7 +185,8 @@ impl OptionsMenu {
                         self.set_playback_controls_autohide(seconds);
                     }
                 }
-                OptionsSetting::AutoplayNext
+                OptionsSetting::WhenPlaybackEnds
+                | OptionsSetting::AutoplayNext
                 | OptionsSetting::VolumeMax
                 | OptionsSetting::PanelOpacity
                 | OptionsSetting::BackgroundBlur
@@ -372,6 +374,7 @@ impl OptionsMenu {
             OptionsAction::Section(direction) => {
                 self.input(OptionsInput::Section(direction));
             }
+            OptionsAction::CyclePlaybackEnd(direction) => self.cycle_playback_end(direction),
             OptionsAction::ToggleAutoplay => self.set_autoplay(!self.preferences.autoplay_next),
             OptionsAction::AdjustVolumeMax(step) => self.adjust_volume_max(step),
             OptionsAction::SetVolumeMax(value) => self.set_volume_max(value),
@@ -462,6 +465,7 @@ impl OptionsMenu {
     fn adjust_selected_setting(&mut self, direction: i32) {
         match self.selected_setting {
             OptionsSetting::AccentColor => self.cycle(direction),
+            OptionsSetting::WhenPlaybackEnds => self.cycle_playback_end(direction),
             OptionsSetting::AutoplayNext => self.set_autoplay(direction > 0),
             OptionsSetting::VolumeMax => self.adjust_volume_max(direction),
             OptionsSetting::PanelOpacity => self.adjust_opacity(direction),
@@ -488,6 +492,18 @@ impl OptionsMenu {
         }
         self.selected_setting = target;
         self.open();
+    }
+
+    fn cycle_playback_end(&mut self, direction: i32) {
+        if self.preferences.end_overridden {
+            return;
+        }
+        self.select_setting(OptionsSetting::WhenPlaybackEnds);
+        let mode = self.preferences.on_playback_end.cycle(direction);
+        if self.save_preference(|path| crate::config::save_playback_end(path, mode)) {
+            self.preferences.on_playback_end = mode;
+            self.open();
+        }
     }
 
     fn set_autoplay(&mut self, enabled: bool) {

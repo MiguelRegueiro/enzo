@@ -95,7 +95,7 @@ impl PlaybackOutcome {
     fn carryover_paused(&self, paused: bool) -> bool {
         !matches!(
             self,
-            Self::SelectPlaylistEntry(_) | Self::ReturnToRecentlyWatched
+            Self::SelectPlaylistEntry(_) | Self::ReturnToRecentlyWatched | Self::Completed
         ) && paused
     }
 
@@ -183,6 +183,9 @@ impl<W: Write> PlaybackSession<'_, W> {
                 .interaction()
                 .handle_command(input.command, input_at)?
             {
+                if outcome == PlaybackOutcome::Completed && session.hold_end(true)? {
+                    continue;
+                }
                 break outcome;
             }
 
@@ -194,6 +197,9 @@ impl<W: Write> PlaybackSession<'_, W> {
                 .interaction()
                 .handle_pointer(input.mouse_events, input_at)?
             {
+                if outcome == PlaybackOutcome::Completed && session.hold_end(true)? {
+                    continue;
+                }
                 break outcome;
             }
 
@@ -204,6 +210,12 @@ impl<W: Write> PlaybackSession<'_, W> {
                     session.engine.adjust_volume(0);
                 }
             }
+            if session.engine.holding_end && !session.engine.paused {
+                if !session.source.seekable {
+                    break PlaybackOutcome::OpenFile(session.path.clone());
+                }
+                session.replay()?;
+            }
             session.commit_keyboard_seek()?;
             session.mark_expired_ui_dirty();
 
@@ -211,7 +223,7 @@ impl<W: Write> PlaybackSession<'_, W> {
                 continue;
             }
 
-            if session.engine.complete() {
+            if session.engine.complete() && !session.hold_end(false)? {
                 break PlaybackOutcome::Completed;
             }
         };
@@ -239,6 +251,81 @@ impl<W: Write> PlaybackSession<'_, W> {
             outcome: playback_outcome,
             carryover,
         })
+    }
+
+    fn hold_end(&mut self, from_seek: bool) -> Result<bool> {
+        if self
+            .ui
+            .options
+            .preferences
+            .end_action(self.playlist_controls.next_available)
+            != Some(crate::config::PlaybackEnd::Hold)
+        {
+            return Ok(false);
+        }
+        if self.engine.holding_end {
+            return Ok(true);
+        }
+        self.engine.holding_end = true;
+        self.engine.paused = true;
+        self.engine.video.set_paused(true);
+        self.seeking = SeekCoordinator::default();
+        if let Some(mut player) = self.engine.audio.take() {
+            player.stop()?;
+        }
+        self.engine.audio_done = true;
+        if let Some(duration) = self.source.duration {
+            self.engine.position = duration;
+            if from_seek && self.source.seekable {
+                self.engine
+                    .video
+                    .seek(duration.saturating_sub(self.engine.frame_interval));
+            }
+        }
+        self.view.dirty = self.view.have_frame;
+        self.save_completion()?;
+        Ok(true)
+    }
+
+    fn save_completion(&mut self) -> Result<()> {
+        let target = self.view.target;
+        let frame = if self.view.have_frame {
+            self.view.frame.as_slice()
+        } else {
+            &[]
+        };
+        self.resume
+            .finish_video(
+                true,
+                false,
+                frame,
+                target.width as usize,
+                target.height as usize,
+            )
+            .context("failed to persist completed playback")
+    }
+
+    fn replay(&mut self) -> Result<()> {
+        self.engine.holding_end = false;
+        self.engine.video_ended = false;
+        self.engine.position = Duration::ZERO;
+        self.engine.next_frame_at = Instant::now();
+        self.resume.resume_after_completion();
+        self.resume.set_position(Duration::ZERO);
+        self.seeking = SeekCoordinator::new(seek_playback(
+            &self.path,
+            self.engine.audio_enabled(self.source.has_audio),
+            &mut self.engine.video,
+            &mut self.engine.audio,
+            &mut self.engine.audio_done,
+            self.audio.choice(),
+            Duration::ZERO,
+            true,
+            false,
+            self.engine.muted,
+            self.engine.volume_percent,
+        )?);
+        Ok(())
     }
 
     fn poll_backends(&mut self) -> Result<()> {
@@ -338,7 +425,8 @@ impl<W: Write> PlaybackSession<'_, W> {
 
         // Apply the final selection once on close. Do not reconnect live
         // or remote streams just to change a decoder preference.
-        let change_decoder = self.ui.options.state.is_none()
+        let change_decoder = !self.engine.holding_end
+            && self.ui.options.state.is_none()
             && self.engine.acceleration != self.ui.options.hardware_acceleration
             && self.source.seekable
             && self.path.is_file();
@@ -472,6 +560,10 @@ impl<W: Write> PlaybackSession<'_, W> {
                 .engine
                 .read_latest_frame(&mut self.view.frame, &mut self.view.target)?
             {
+                FrameStatus::NewFrame { .. } if self.engine.holding_end => {
+                    self.render_current_frame()?;
+                    self.save_completion()?;
+                }
                 FrameStatus::NewFrame { pts } => {
                     self.engine.position = pts;
                     self.resume.set_position(self.engine.position);
@@ -491,7 +583,11 @@ impl<W: Write> PlaybackSession<'_, W> {
                 }
             }
             self.view.output.flush()?;
-            thread::sleep(Duration::from_millis(15));
+            if self.engine.holding_end {
+                crossterm::event::poll(Duration::from_millis(100))?;
+            } else {
+                thread::sleep(Duration::from_millis(15));
+            }
             self.resume.maybe_checkpoint(Instant::now());
             return Ok(true);
         }
@@ -570,13 +666,13 @@ impl<W: Write> PlaybackSession<'_, W> {
 
     fn finish(mut self, outcome: &PlaybackOutcome) -> Result<PlaybackCarryover> {
         let carryover = PlaybackCarryover {
-            paused: outcome.carryover_paused(self.engine.paused),
+            paused: outcome.carryover_paused(self.engine.paused && !self.engine.holding_end),
             muted: self.engine.muted,
             volume_percent: self.engine.volume_percent,
             volume_max: self.engine.volume_max,
             media_info_pinned: self.ui.media_info.pinned(),
         };
-        if outcome.skips_resume_save() {
+        if outcome.skips_resume_save() || self.engine.holding_end {
             self.resume.finish_without_saving();
         } else {
             let target = self.view.target;

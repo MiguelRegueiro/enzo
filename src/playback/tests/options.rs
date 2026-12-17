@@ -175,6 +175,7 @@ fn options_toggle_closes_from_every_setting() {
         (1, 0),
         (1, 1),
         (1, 2),
+        (1, 3),
         (2, 0),
     ] {
         let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, None);
@@ -745,7 +746,7 @@ fn playback_preferences_save_independently_and_preserve_comments() {
     menu.input(OptionsInput::Section(1));
     menu.input(OptionsInput::Cycle(-1));
     assert!(!menu.overlay_state().unwrap().preferences.autoplay_next);
-    menu.input(OptionsInput::Navigate(1));
+    menu.input(OptionsInput::Navigate(2));
     menu.input(OptionsInput::Cycle(1));
     assert_eq!(menu.overlay_state().unwrap().preferences.volume_max, 110);
     assert_eq!(
@@ -766,14 +767,20 @@ fn explicit_playback_flags_never_write_preferences() {
     let root = test_dir("locked");
     let path = root.join("config.toml");
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
-    let flags =
-        crate::config::PlaybackPreferences::resolve(&Config::default(), Some(false), Some(230));
+    let flags = crate::config::PlaybackPreferences::resolve(
+        &Config::default(),
+        Some(false),
+        Some(230),
+        Some(crate::config::PlaybackEnd::Exit),
+    );
     menu.preferences = flags;
     menu.open();
     menu.input(OptionsInput::Section(1));
     menu.input(OptionsInput::Cycle(1));
     menu.input(OptionsInput::Character(' '));
     menu.action(OptionsAction::ToggleAutoplay);
+    menu.input(OptionsInput::Navigate(1));
+    menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Navigate(1));
     menu.input(OptionsInput::Cycle(-1));
     menu.action(OptionsAction::SetVolumeMax(100));
@@ -800,5 +807,28 @@ fn space_toggles_only_the_focused_switch_and_enter_still_closes() {
     menu.input(OptionsInput::Confirm);
     assert!(menu.state.is_none());
     assert!(Config::load(Some(&path)).unwrap().autoplay_next);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn playback_end_follows_autoplay_and_saves_all_three_choices() {
+    use crate::config::PlaybackEnd::*;
+    let root = test_dir("playback-end");
+    let path = root.join("config.toml");
+    let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
+    menu.open();
+    menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Navigate(1));
+    assert_eq!(menu.selected_setting, OptionsSetting::WhenPlaybackEnds);
+    assert_eq!(menu.preferences.on_playback_end, Hold);
+    for mode in [RecentlyWatched, Exit, Hold] {
+        menu.input(OptionsInput::Cycle(1));
+        assert_eq!(menu.preferences.end_action(true), None);
+        assert_eq!(menu.preferences.end_action(false), Some(mode));
+        assert_eq!(Config::load(Some(&path)).unwrap().on_playback_end, mode);
+    }
+    menu.action(OptionsAction::ToggleAutoplay);
+    menu.action(OptionsAction::CyclePlaybackEnd(-1));
+    assert_eq!(menu.preferences.end_action(true), Some(Exit));
     std::fs::remove_dir_all(root).unwrap();
 }

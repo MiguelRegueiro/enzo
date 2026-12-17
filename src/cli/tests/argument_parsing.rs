@@ -55,6 +55,7 @@ fn config_values_supply_playback_defaults() {
         Vec::new(),
         Config {
             volume_max: 220,
+            on_playback_end: Default::default(),
             resume: false,
             autoplay_next: false,
             accent_color: [1, 2, 3],
@@ -88,6 +89,7 @@ fn command_line_values_override_config() {
         ],
         Config {
             volume_max: 220,
+            on_playback_end: Default::default(),
             resume: false,
             autoplay_next: false,
             accent_color: [1, 2, 3],
@@ -248,4 +250,28 @@ fn parse_args_accepts_sub_file() {
     assert_eq!(config.sub_file, Some(sub_file));
 
     let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn playback_end_flags_override_config_and_reject_unknown_modes() {
+    use crate::config::PlaybackEnd::*;
+    for (args, mode) in [
+        (vec!["--on-playback-end=exit"], Exit),
+        (
+            vec!["--on-playback-end", "recently_watched"],
+            RecentlyWatched,
+        ),
+        (vec!["--on-playback-end=hold"], Hold),
+    ] {
+        let options = run_options_with_config(
+            args.into_iter().map(OsString::from).collect(),
+            Config {
+                on_playback_end: Exit,
+                ..Config::default()
+            },
+        );
+        assert_eq!(options.preferences.on_playback_end, mode);
+        assert!(options.preferences.end_overridden);
+    }
+    assert!(parse_args([OsString::from("--on-playback-end=unknown")].into_iter()).is_err());
 }

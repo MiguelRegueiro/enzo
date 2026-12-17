@@ -84,6 +84,7 @@ Flags:
 - `--volume-max <percent>` — set the maximum volume from 100 to 1000 (default: 100)
 - `--resume`, `--no-resume` — enable or disable reading and writing resume data, history, and thumbnails
 - `--autoplay-next`, `--no-autoplay-next` — enable or disable playing the next video when playback ends
+- `--on-playback-end <mode>` — choose `hold` (default), `recently_watched`, or `exit` after autoplay ends
 - `--clear-resume` — remove saved resume data, history, and thumbnails and exit
 
 ## Recently watched
@@ -131,7 +132,7 @@ Hardware decoding depends on the driver, device and codec. Enzo falls back to so
 <summary><strong>Controls</strong></summary>
 
 - Drop a file or URL onto the Recently watched screen to play it
-- Space or right click pauses/resumes playback
+- Space or right click pauses, resumes, or replays a finished video
 - `9` / `0` or mouse wheel decreases/increases volume by 2%
 - `m` toggles mute
 - `a` opens the audio-track menu

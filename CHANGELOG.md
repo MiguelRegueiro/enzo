@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The mouse wheel now moves the highlight between menu rows. In Settings, hold Shift while scrolling to adjust the highlighted value. Hovering over audio, subtitle, or playlist entries no longer moves the highlight.
 - Changed the default accent from red to blue (`#3b82f6`). Explicit `accent_color` settings still take precedence. Red remains available in Settings.
 - Settings now has Appearance, Playback, and Rendering tabs. You can adjust maximum volume and toggle autoplay in Playback.
+- Enzo now stays open on the last frame when there’s no next video to autoplay. Press Space to replay, or choose **Recently watched** or **Exit Enzo** under **Settings → Playback → When playback ends**.
 
 ### Fixed
 

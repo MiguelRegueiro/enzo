@@ -6,6 +6,7 @@ fn defaults_match_existing_playback_behavior() {
         Config::default(),
         Config {
             volume_max: 100,
+            on_playback_end: Default::default(),
             resume: true,
             autoplay_next: true,
             accent_color: [0x3b, 0x82, 0xf6],
@@ -35,6 +36,7 @@ fn partial_config_overrides_defaults() {
 #[test]
 fn config_rejects_invalid_values_and_unknown_keys() {
     for contents in [
+        "on_playback_end = \"bad\"\n",
         "volume_max = 99\n",
         "volume_max = 1001\n",
         "resum = true\n",

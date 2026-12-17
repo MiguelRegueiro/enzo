@@ -39,6 +39,7 @@ pub(super) struct PlaybackEngine {
     /// Set once audio output fails to open; later seeks stay video-only.
     pub(super) audio_unavailable: bool,
     pub(super) video_ended: bool,
+    pub(super) holding_end: bool,
     pub(super) paused: bool,
     pub(super) muted: bool,
     pub(super) volume_percent: u16,
@@ -96,6 +97,7 @@ impl PlaybackEngine {
             audio_done: !has_audio || audio_choice == AudioChoice::Off,
             audio_unavailable: false,
             video_ended: false,
+            holding_end: false,
             paused: carryover.paused,
             muted: carryover.muted,
             volume_percent: carryover.volume_percent,
@@ -135,7 +137,8 @@ impl PlaybackEngine {
 
     pub(super) fn toggle_pause(&mut self, seek_pending: bool) {
         self.paused = !self.paused;
-        self.video.set_paused(self.paused || seek_pending);
+        self.video
+            .set_paused(self.paused || seek_pending || self.holding_end);
         if let Some(audio) = self.audio.as_mut() {
             audio.set_paused(self.paused);
         }

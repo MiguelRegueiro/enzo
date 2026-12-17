@@ -279,6 +279,7 @@ impl<W: Write> InteractionContext<'_, W> {
                 if is_end_seek(seek_target, self.source.duration) {
                     return Ok(Some(PlaybackOutcome::Completed));
                 }
+                self.leave_end();
                 self.ui.show_overlay(input_at);
                 if self
                     .seeking
@@ -624,6 +625,7 @@ impl<W: Write> InteractionContext<'_, W> {
         if is_end_seek(seek.position, self.source.duration) {
             return Ok(Some(PlaybackOutcome::Completed));
         }
+        self.leave_end();
         if seek.exact {
             self.seeking.pending = Some(seek_playback(
                 self.path,
@@ -773,6 +775,13 @@ impl<W: Write> InteractionContext<'_, W> {
             }
         }
         self.view.dirty = self.view.have_frame;
+    }
+
+    fn leave_end(&mut self) {
+        if self.engine.holding_end {
+            self.engine.holding_end = false;
+            self.resume.resume_after_completion();
+        }
     }
 
     fn toggle_pause(&mut self, input_at: Instant) {
@@ -1056,6 +1065,9 @@ impl<W: Write> InteractionContext<'_, W> {
             player.stop()?;
         }
         self.engine.audio_done = true;
+        if self.engine.holding_end {
+            return Ok(());
+        }
         self.seeking.pending = Some(seek_playback(
             self.path,
             self.engine.audio_enabled(self.source.has_audio),

@@ -189,8 +189,18 @@ pub(super) fn run_video_decode_thread(
             }
             Ok(NativeFrame::Interrupted) => continue,
             Ok(NativeFrame::Ended) => {
-                mark_ended(&latest_frame);
-                break;
+                // A held last frame can be replayed or sought without reopening the source.
+                if let Ok(mut state) = latest_frame.lock()
+                    && seek_generation.load(Ordering::Acquire) == seen_seek_generation
+                {
+                    state.ended = true;
+                }
+                while stop.load(Ordering::Acquire) == 0
+                    && seek_generation.load(Ordering::Acquire) == seen_seek_generation
+                {
+                    thread::park();
+                }
+                continue;
             }
             Err(error) => {
                 mark_error(&latest_frame, error.to_string());
@@ -370,7 +380,7 @@ fn wait_while_paused(
         ) {
             return PauseWait::Seek(request, paused_at.elapsed());
         }
-        thread::sleep(Duration::from_millis(5));
+        thread::park();
     }
     PauseWait::Ready(paused_at.elapsed())
 }

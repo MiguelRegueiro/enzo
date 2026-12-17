@@ -9,6 +9,7 @@ use crate::{audio::AudioPlayer, video::VideoDecoder};
 
 use super::engine::AudioChoice;
 
+#[derive(Default)]
 pub(super) struct SeekCoordinator {
     pub(super) pending: Option<PendingSeek>,
     pub(super) scrub_position: Option<Duration>,
