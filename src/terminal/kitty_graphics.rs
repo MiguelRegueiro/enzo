@@ -18,7 +18,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 use super::{
     image_geometry::ImageArea,
-    terminal_detection::{inside_tmux, looks_like_kitty},
+    terminal_detection::{inside_tmux, is_ghostty, looks_like_kitty},
 };
 
 const KITTY_IMAGE_ID: u32 = 0x52_49_47; // "RIG", within the 24-bit foreground-color-safe range.
@@ -64,7 +64,7 @@ pub(crate) fn write_kitty_frame(
     sequence: &mut Vec<u8>,
 ) -> io::Result<()> {
     // Avoid per-frame base64 work when the terminal can read this host's POSIX shm.
-    if shared_memory_preferred()
+    if shared_memory_preferred(out)
         && let Ok(mut shared_frame) = SharedMemoryFrame::create(frame)
     {
         write_kitty_shared_memory_image(format, out, placement, shared_frame.name(), sequence)?;
@@ -75,14 +75,48 @@ pub(crate) fn write_kitty_frame(
     write_kitty_direct_image(format, out, placement, frame, sequence)
 }
 
-fn shared_memory_preferred() -> bool {
-    is_shared_memory_preferred(
-        inside_tmux(),
-        looks_like_kitty(),
-        ["SSH_CONNECTION", "SSH_CLIENT", "MOSH_IP"]
+fn shared_memory_preferred(out: &mut impl Write) -> bool {
+    static USE_SHM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *USE_SHM.get_or_init(|| {
+        let remote = ["SSH_CONNECTION", "SSH_CLIENT", "MOSH_IP"]
             .iter()
-            .any(|name| std::env::var_os(name).is_some()),
-    )
+            .any(|name| std::env::var_os(name).is_some());
+        let term = std::env::var("TERM").unwrap_or_default();
+        let program = std::env::var("TERM_PROGRAM").unwrap_or_default();
+        if program.eq_ignore_ascii_case("kwi") {
+            return false;
+        }
+        if is_ghostty(&term, &program) {
+            return !remote && probe_shared_memory(out).unwrap_or(false);
+        }
+        is_shared_memory_preferred(inside_tmux(), looks_like_kitty(), remote)
+    })
+}
+
+// A terminal in another sandbox may support the protocol but have a private
+// /dev/shm. A quiet graphics query lets us check unlinking without consuming
+// keyboard input or leaving a test image on screen.
+fn probe_shared_memory(out: &mut impl Write) -> io::Result<bool> {
+    use std::time::{Duration, Instant};
+    let probe = SharedMemoryFrame::create(&[0; 3])?;
+    let name = BASE64.encode(probe.name().to_bytes());
+    let query = format!("\x1b_Ga=q,q=2,i={KITTY_IMAGE_ID},t=s,f=24,s=1,v=1;{name}\x1b\\");
+    write_kitty_apc_bytes(out, query.as_bytes())?;
+    out.flush()?;
+    let deadline = Instant::now() + Duration::from_millis(50);
+    loop {
+        let fd = unsafe { libc::shm_open(probe.name().as_ptr(), libc::O_RDONLY, 0) };
+        if fd < 0 {
+            return Ok(io::Error::last_os_error().kind() == io::ErrorKind::NotFound);
+        }
+        unsafe {
+            libc::close(fd);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn is_shared_memory_preferred(

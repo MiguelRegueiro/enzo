@@ -31,6 +31,7 @@ pub(crate) struct VideoDecoder {
     shared: VideoThreadState,
     delivered_serial: u64,
     requested_size: (u32, u32),
+    pub(crate) present_at: Option<Instant>,
     pub(crate) delivered_size: (u32, u32),
     pub(crate) backend: &'static str,
     display_rate: DisplayRate,
@@ -76,6 +77,7 @@ impl VideoDecoder {
             shared,
             delivered_serial: 0,
             requested_size: (width, height),
+            present_at: None,
             delivered_size: (width, height),
             backend: "Pending",
             display_rate: DisplayRate::default(),
@@ -138,6 +140,7 @@ impl VideoDecoder {
             frame.truncate(payload);
             self.backend = state.backend;
             self.delivered_serial = state.serial;
+            self.present_at = state.present_at;
             let pts = state.pts;
             drop(state);
             self.display_rate.record(Instant::now());

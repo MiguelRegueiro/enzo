@@ -40,6 +40,26 @@ pub(super) struct CanvasFrame {
 }
 
 impl CanvasFrame {
+    /// Preserve the terminal's aspect ratio and cell placement while letting it
+    /// enlarge the finished image. Only the letterbox bars need extra pixels.
+    pub(super) fn at_video_size(self, target: TargetFrame) -> Self {
+        if target.width >= self.video_width || target.height >= self.video_height {
+            return self;
+        }
+        let scaled = |extent: u32, video: u32, native: u32| (extent * native + video / 2) / video;
+        let width = scaled(self.width, self.video_width, target.width);
+        let height = scaled(self.height, self.video_height, target.height);
+        Self {
+            width,
+            height,
+            video_width: target.width,
+            video_height: target.height,
+            video_x: (width - target.width) / 2,
+            video_y: (height - target.height) / 2,
+            ..self
+        }
+    }
+
     pub(super) fn ui_scale_percent(self, ui_scale: u8) -> u32 {
         let normal = u32::from(DEFAULT_UI_SCALE);
         (self.overlay_scale_percent * u32::from(ui_scale) + normal / 2) / normal

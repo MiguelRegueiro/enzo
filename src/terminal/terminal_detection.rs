@@ -13,11 +13,14 @@ pub(crate) fn is_supported_terminal() -> bool {
 }
 
 fn is_supported_alternative(term: &str, program: &str) -> bool {
-    term.eq_ignore_ascii_case("xterm-ghostty")
-        || program.eq_ignore_ascii_case("ghostty")
+    is_ghostty(term, program)
         || term.eq_ignore_ascii_case("rio")
         || program.eq_ignore_ascii_case("rio")
         || program.eq_ignore_ascii_case("kwi")
+}
+
+pub(super) fn is_ghostty(term: &str, program: &str) -> bool {
+    term.eq_ignore_ascii_case("xterm-ghostty") || program.eq_ignore_ascii_case("ghostty")
 }
 
 pub(crate) fn looks_like_kitty() -> bool {

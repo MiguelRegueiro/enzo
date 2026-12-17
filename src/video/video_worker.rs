@@ -16,8 +16,8 @@ use super::{
         reset_frame_state, store_latest_frame, validate_frame_guard,
     },
     video_timing::{
-        VIDEO_CLOCK_DROP_LAG, VIDEO_CLOCK_LEAD, master_clock_position, should_publish_late_frame,
-        stale_frame_drop_before,
+        FRAME_PREPARE_AHEAD, VIDEO_CLOCK_DROP_LAG, VIDEO_CLOCK_LEAD, master_clock_position,
+        should_publish_late_frame, stale_frame_drop_before,
     },
 };
 
@@ -224,6 +224,7 @@ pub(super) fn run_video_decode_thread(
             pts
         };
         let pts_duration = Duration::from_secs_f64(pts);
+        let mut present_at = None;
         if !force_next_frame && !publish_late_frame {
             let mut due_at = started_at + pts_duration;
             let mut drop_frame = false;
@@ -267,7 +268,9 @@ pub(super) fn run_video_decode_thread(
                     }
                 }
 
-                if let Some(master_position) = master_clock_position(&master_clock) {
+                let now = Instant::now();
+                let remaining = if let Some(master_position) = master_clock_position(&master_clock)
+                {
                     if pts_duration.saturating_add(VIDEO_CLOCK_DROP_LAG) < master_position {
                         // A full decode missed the deadline. Skip stale frames
                         // before scaling instead of repeatedly discarding RGB.
@@ -280,21 +283,17 @@ pub(super) fn run_video_decode_thread(
                     } else if !recovery_cost.is_zero() {
                         recovery_cost = frame_cost;
                     }
-                    if pts_duration <= master_position.saturating_add(VIDEO_CLOCK_LEAD) {
-                        break;
-                    }
-                    let wait = pts_duration
+                    pts_duration
                         .saturating_sub(master_position)
-                        .saturating_sub(VIDEO_CLOCK_LEAD);
-                    thread::sleep(wait.min(Duration::from_millis(10)));
-                    continue;
-                }
-
-                let now = Instant::now();
-                if due_at <= now {
+                        .saturating_sub(VIDEO_CLOCK_LEAD)
+                } else {
+                    due_at.saturating_duration_since(now)
+                };
+                if remaining <= FRAME_PREPARE_AHEAD {
+                    present_at = Some(now + remaining);
                     break;
                 }
-                thread::sleep((due_at - now).min(Duration::from_millis(10)));
+                thread::sleep((remaining - FRAME_PREPARE_AHEAD).min(Duration::from_millis(10)));
             }
             if force_next_frame || drop_frame {
                 if drop_frame {
@@ -333,7 +332,7 @@ pub(super) fn run_video_decode_thread(
             buffer,
             dimensions,
             native.backend(),
-            pts_duration,
+            (pts_duration, present_at),
             &seek_generation,
             seen_seek_generation,
         );

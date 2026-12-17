@@ -9,6 +9,7 @@ mod video_worker;
 
 pub(crate) use video_decoder::{FrameStatus, VideoDecoder};
 pub(crate) use video_metadata::{VideoInfo, probe_video};
+pub(crate) use video_timing::FRAME_PREPARE_AHEAD;
 
 #[cfg(test)]
 #[path = "tests/network_sources.rs"]

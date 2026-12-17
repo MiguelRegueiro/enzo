@@ -153,3 +153,27 @@ fn shared_memory_is_selected_for_local_kitty_or_tmux_sessions() {
     assert!(!is_shared_memory_preferred(false, true, true));
     assert!(!is_shared_memory_preferred(true, false, true));
 }
+
+#[test]
+fn ignored_shared_memory_query_falls_back_and_removes_probe() {
+    if shared_memory_frame_or_skip(&[0; 3]).is_none() {
+        return;
+    }
+    let mut output = Vec::new();
+    assert!(!probe_shared_memory(&mut output).unwrap());
+    let query = std::str::from_utf8(&output).unwrap();
+    assert!(query.contains("a=q,q=2,"));
+    let encoded = query
+        .split_once(';')
+        .unwrap()
+        .1
+        .split('\x1b')
+        .next()
+        .unwrap();
+    let name = CString::new(BASE64.decode(encoded).unwrap()).unwrap();
+    assert_eq!(
+        unsafe { libc::shm_open(name.as_ptr(), libc::O_RDONLY, 0) },
+        -1
+    );
+    assert_eq!(io::Error::last_os_error().kind(), io::ErrorKind::NotFound);
+}

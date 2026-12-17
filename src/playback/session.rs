@@ -14,7 +14,7 @@ use crate::{
     resume::ResumeTracker,
     runtime::shutdown_requested,
     subtitle::{SubtitleRenderer, SubtitleTrack},
-    video::{FrameStatus, VideoInfo},
+    video::{FRAME_PREPARE_AHEAD, FrameStatus, VideoInfo},
 };
 
 #[cfg(test)]
@@ -413,9 +413,21 @@ impl<W: Write> PlaybackSession<'_, W> {
     }
 
     fn reconcile_layout(&mut self) -> Result<()> {
-        let (observed_target, current_canvas) =
+        let (mut observed_target, current_canvas) =
             terminal_target_and_canvas(self.source.width, self.source.height);
         let now = Instant::now();
+        // Avoid software enlargement and transferring redundant pixels during
+        // unobstructed playback. Keep the display-sized target for captions and UI.
+        if self.view.video_only
+            && !self.engine.paused
+            && self.source.width < observed_target.width
+            && self.source.height < observed_target.height
+        {
+            observed_target = TargetFrame {
+                width: self.source.width,
+                height: self.source.height,
+            };
+        }
         // Refit the decoded video into the new canvas immediately. Only the
         // decoder output size waits for a stable target size.
         let (width, height) = self.engine.video.requested_size();
@@ -593,10 +605,15 @@ impl<W: Write> PlaybackSession<'_, W> {
         }
 
         let now = Instant::now();
-        if now < self.engine.next_frame_at {
+        let prepare_in = self
+            .engine
+            .next_frame_at
+            .saturating_duration_since(now)
+            .saturating_sub(FRAME_PREPARE_AHEAD);
+        if !prepare_in.is_zero() {
             self.render_if_dirty()?;
             self.view.output.flush()?;
-            thread::sleep((self.engine.next_frame_at - now).min(Duration::from_millis(5)));
+            thread::sleep(prepare_in.min(Duration::from_millis(5)));
             self.resume.maybe_checkpoint(Instant::now());
             return Ok(true);
         }
@@ -609,6 +626,15 @@ impl<W: Write> PlaybackSession<'_, W> {
                 self.engine.position = pts;
                 self.resume.set_position(self.engine.position);
                 self.render_current_frame()?;
+                // The buffered command is small for shared-memory frames. Keep the
+                // variable cost of preparing pixels off the presentation deadline.
+                if let Some(deadline) = self.engine.video.present_at
+                    && let Some(wait) = deadline
+                        .max(self.engine.next_frame_at)
+                        .checked_duration_since(Instant::now())
+                {
+                    thread::sleep(wait);
+                }
                 self.view.output.flush()?;
                 mark_pending_seek_frame_displayed(&mut self.seeking.pending, pts);
                 if advance_keyboard_seek_preview(
