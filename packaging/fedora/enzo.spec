@@ -1,5 +1,5 @@
 %bcond_with check
-%global fallback_version 1.3.0
+%global fallback_version 1.4.0
 %global fallback_release 1
 
 Name:           enzo
@@ -58,6 +58,9 @@ desktop-file-validate packaging/linux/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Thu Dec 17 2026 Miguel Regueiro <miguelpr4242@gmail.com> - 1.4.0-1
+- Add Recently watched, redesigned Settings, hardware decoding, and playback improvements
+
 * Fri Oct 09 2026 Miguel Regueiro <miguelpr4242@gmail.com> - 1.3.0-1
 - Add file choosers, refine Options controls, and fix macOS shared-memory graphics
 
