@@ -43,6 +43,24 @@ pub(crate) fn save_acceleration(path: &Path, mode: super::Acceleration) -> Resul
     })
 }
 
+pub(crate) fn save_volume_max(path: &Path, maximum: u16) -> Result<()> {
+    save_config(path, |document| set_u16(document, "volume_max", maximum))
+}
+pub(crate) fn save_autoplay_next(path: &Path, enabled: bool) -> Result<()> {
+    save_config(path, |document| {
+        if let Some(existing) = document
+            .get_mut("autoplay_next")
+            .and_then(|item| item.as_value_mut())
+        {
+            let decor = existing.decor().clone();
+            *existing = Value::from(enabled);
+            *existing.decor_mut() = decor;
+        } else {
+            document["autoplay_next"] = value(enabled);
+        }
+    })
+}
+
 pub(crate) fn save_ui_scale(path: &Path, scale: u8) -> Result<()> {
     save_config(path, |document| set_u8(document, "ui_scale", scale))
 }

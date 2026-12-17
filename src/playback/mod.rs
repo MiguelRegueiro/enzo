@@ -26,8 +26,7 @@ pub(crate) use startup::run;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PlaybackOptions {
     pub(crate) resume_enabled: bool,
-    pub(crate) autoplay_next: bool,
-    pub(crate) volume_max: u16,
+    pub(crate) preferences: crate::config::PlaybackPreferences,
     pub(crate) accent_color: [u8; 3],
     pub(crate) custom_accent_color: Option<[u8; 3]>,
     pub(crate) ui_scale: u8,

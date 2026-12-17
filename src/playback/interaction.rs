@@ -403,6 +403,11 @@ impl<W: Write> InteractionContext<'_, W> {
                     _ => None,
                 };
                 if let Some(action) = action {
+                    if matches!(mouse, PlaybackMouse::Drag { .. })
+                        && action == crate::overlay::OptionsAction::ToggleAutoplay
+                    {
+                        continue;
+                    }
                     self.ui.options.action(action);
                     self.view
                         .overlay

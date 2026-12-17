@@ -52,17 +52,7 @@ pub(super) fn select_media(
         }
     });
     let mut font = FontRenderer::open_ui(fonts);
-    let mut menu = OptionsMenu::with_appearance(
-        options.accent_color,
-        options.ui_scale,
-        options.panel_opacity,
-        options.background_blur,
-        options.playback_controls_autohide,
-        options.custom_playback_controls_autohide,
-        options.config_path.clone(),
-    );
-    menu.hardware_acceleration = options.hardware_acceleration;
-    menu.custom_color = options.custom_accent_color.or(menu.custom_color);
+    let mut menu = OptionsMenu::from_options(options);
     let (mut first, mut selected) = (0, 0);
     let mut help: Option<usize> = None;
     let mut dirty = true;
@@ -194,6 +184,17 @@ pub(super) fn select_media(
                 continue;
             }
             Event::Mouse(m) => match m.kind {
+                MouseEventKind::Drag(MouseButton::Left) if menu.state.is_some() => {
+                    if let Some(p) = canvas_position(m.column, m.row, canvas)
+                        && let Some(Hit::Menu(
+                            action @ crate::overlay::OptionsAction::SetVolumeMax(_),
+                        )) = screen.hit(p, menu.state.as_ref(), font.as_mut(), entries.len())
+                    {
+                        menu.action(action);
+                        dirty = true;
+                    }
+                    continue;
+                }
                 MouseEventKind::Down(MouseButton::Left) => {
                     if help.take().is_some() {
                         dirty = true;
@@ -290,6 +291,7 @@ pub(super) fn select_media(
     };
     clear_screen_and_images(&mut out)?;
     out.flush()?;
+    options.preferences = menu.preferences;
     options.accent_color = menu.color;
     options.custom_accent_color = menu.custom_color;
     options.ui_scale = menu.ui_scale;

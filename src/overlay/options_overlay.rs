@@ -1,6 +1,9 @@
 //! Compact options panel with shared drawing and hit-test geometry.
 
-use crate::font::FontRenderer;
+use crate::{
+    config::{MAX_VOLUME_MAX, MIN_VOLUME_MAX},
+    font::FontRenderer,
+};
 
 use super::{
     acrylic::{AcrylicScratch, fill_acrylic_rounded_rect},
@@ -15,6 +18,7 @@ use super::{
 
 #[derive(Clone, Debug)]
 pub(crate) struct OptionsMenuState {
+    pub(crate) preferences: crate::config::PlaybackPreferences,
     pub(crate) name: &'static str,
     pub(crate) position: usize,
     pub(crate) count: usize,
@@ -35,6 +39,8 @@ pub(crate) enum OptionsSetting {
     AccentColor,
     PanelOpacity,
     BackgroundBlur,
+    AutoplayNext,
+    VolumeMax,
     PlaybackControlsAutohide,
     UiScale,
     Acceleration,
@@ -46,9 +52,22 @@ const SECTIONS: &[(&str, &[OptionsSetting])] = &[
         "Appearance",
         &[AccentColor, PanelOpacity, BackgroundBlur, UiScale],
     ),
-    ("Playback", &[PlaybackControlsAutohide]),
+    (
+        "Playback",
+        &[AutoplayNext, VolumeMax, PlaybackControlsAutohide],
+    ),
     ("Rendering", &[Acceleration]),
 ];
+
+impl OptionsMenuState {
+    fn overridden(&self, setting: OptionsSetting) -> bool {
+        match setting {
+            AutoplayNext => self.preferences.autoplay_overridden,
+            VolumeMax => self.preferences.volume_overridden,
+            _ => false,
+        }
+    }
+}
 
 impl OptionsSetting {
     fn section(self) -> usize {
@@ -86,6 +105,9 @@ pub(crate) struct SecondsInputState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum OptionsAction {
     Section(i32),
+    ToggleAutoplay,
+    AdjustVolumeMax(i32),
+    SetVolumeMax(u16),
     CycleAccent(i32),
     AdjustOpacity(i32),
     SetOpacity(u8),
@@ -256,7 +278,8 @@ fn geometry(
         let pitch = text_height + pad * 3;
         let control_width = (size * 15)
             .max(overlay_text_width(font, "Custom#ffffff", scale) + text_height * 3 + pad * 8);
-        let label_width = overlay_text_width(font, "Hardware acceleration", scale)
+        let label_width = overlay_text_width(font, "Maximum volume  1000%", scale)
+            .max(overlay_text_width(font, "Hardware acceleration", scale))
             .max(overlay_text_width(font, "Background blur  24px", scale));
         let width = (size * 29).max(label_width + control_width + pad * 6);
         if size == 1
@@ -332,9 +355,17 @@ pub(super) fn options_action(
         .items()
         .iter()
         .find(|&&item| contains(geometry.row(item), point))?;
+    if state.overridden(setting) {
+        return None;
+    }
+    if setting == AutoplayNext {
+        return Some(OptionsAction::ToggleAutoplay);
+    }
     for direction in [-1, 1] {
         if contains(geometry.arrow(setting, direction), point) {
             return Some(match setting {
+                AutoplayNext => unreachable!(),
+                VolumeMax => OptionsAction::AdjustVolumeMax(direction),
                 AccentColor => OptionsAction::CycleAccent(direction),
                 PanelOpacity => OptionsAction::AdjustOpacity(direction),
                 BackgroundBlur => OptionsAction::AdjustBlur(direction),
@@ -349,6 +380,12 @@ pub(super) fn options_action(
         let offset = point.x - track.left;
         let value = |max| (offset * max / (track.right - track.left)) as u8;
         match setting {
+            VolumeMax => {
+                let width = (track.right - track.left).saturating_sub(1).max(1);
+                let range = u32::from(MAX_VOLUME_MAX - MIN_VOLUME_MAX);
+                let value = (offset * range + width / 2) / width;
+                return Some(OptionsAction::SetVolumeMax(MIN_VOLUME_MAX + value as u16));
+            }
             PanelOpacity => return Some(OptionsAction::SetOpacity(value(100))),
             BackgroundBlur => return Some(OptionsAction::SetBlur(value(24))),
             PlaybackControlsAutohide if state.seconds_editor.is_some() => {
@@ -397,7 +434,7 @@ const SLIDER_HANDLE_EDGE_INSET: u32 = 3;
 const SLIDER_HANDLE_SHADOW_RADIUS: f64 = 7.0;
 const SLIDER_HANDLE_SHADOW_ALPHA: u8 = 72;
 
-fn slider_handle_x(track: HitboxRect, value: u8, maximum: u8) -> u32 {
+fn slider_handle_x(track: HitboxRect, value: u16, maximum: u16) -> u32 {
     let width = track.right.saturating_sub(track.left);
     let inset = SLIDER_HANDLE_EDGE_INSET.min(width / 2);
     let left = track.left.saturating_add(inset);
@@ -550,6 +587,12 @@ pub(super) fn draw_options_menu(
                 Some(format!("{}px", state.background_blur)),
                 "",
             ),
+            AutoplayNext => ("Autoplay next video", None, ""),
+            VolumeMax => (
+                "Maximum volume",
+                Some(format!("{}%", state.preferences.volume_max)),
+                "",
+            ),
             PlaybackControlsAutohide => (autohide_label, None, autohide_value.as_str()),
             UiScale => ("UI scale", None, scale_value.as_str()),
             Acceleration => (
@@ -583,6 +626,86 @@ pub(super) fn draw_options_menu(
                 alpha,
             );
             left += overlay_text_width(&mut font, &fitted, geometry.scale) + geometry.pad;
+        }
+        let enabled = state.preferences.autoplay_next;
+        let status = if enabled { "On" } else { "Off" };
+        if state.overridden(setting) {
+            let note = if setting == AutoplayNext {
+                format!("{status}   ·   CLI override")
+            } else {
+                "CLI override".to_string()
+            };
+            let note = fit_overlay_text(
+                &mut font,
+                &note,
+                geometry.scale,
+                row.right.saturating_sub(row.left),
+            );
+            let x = row.left
+                + row.right.saturating_sub(
+                    row.left + overlay_text_width(&mut font, &note, geometry.scale),
+                ) / 2;
+            draw_overlay_text(
+                font.as_deref_mut(),
+                frame,
+                width,
+                height,
+                x,
+                y,
+                geometry.scale,
+                &note,
+                TEXT_COLOR,
+                172,
+            );
+            continue;
+        }
+        if setting == AutoplayNext {
+            let h = geometry.text_height;
+            let mid = row.left + row.right.saturating_sub(row.left) / 2;
+            let left = mid.saturating_sub(h * 2);
+            let switch = HitboxRect {
+                left,
+                right: mid,
+                top: y,
+                bottom: y + h,
+            };
+            fill_rounded_rect(
+                frame,
+                width,
+                height,
+                RoundedRect {
+                    radius: f64::from(h) / 2.0,
+                    ..rounded(switch)
+                },
+                if enabled { state.color } else { TRACK_COLOR },
+                235,
+            );
+            let r = f64::from(h) / 2.0;
+            fill_circle(
+                frame,
+                width,
+                height,
+                Circle {
+                    x: f64::from(if enabled { mid.saturating_sub(h) } else { left }) + r,
+                    y: f64::from(y) + r,
+                    radius: r * 0.76,
+                },
+                TEXT_COLOR,
+                255,
+            );
+            draw_overlay_text(
+                font.as_deref_mut(),
+                frame,
+                width,
+                height,
+                mid + geometry.pad,
+                y,
+                geometry.scale,
+                status,
+                TEXT_COLOR,
+                248,
+            );
+            continue;
         }
         let mut x = geometry.arrow(setting, -1).right + geometry.pad;
         let right = geometry.arrow(setting, 1).left.saturating_sub(geometry.pad);
@@ -700,8 +823,12 @@ pub(super) fn draw_options_menu(
             continue;
         }
         if let Some((value, maximum)) = match setting {
-            PanelOpacity => Some((state.panel_opacity, 100)),
-            BackgroundBlur => Some((state.background_blur, 24)),
+            VolumeMax => Some((
+                state.preferences.volume_max - MIN_VOLUME_MAX,
+                MAX_VOLUME_MAX - MIN_VOLUME_MAX,
+            )),
+            PanelOpacity => Some((u16::from(state.panel_opacity), 100)),
+            BackgroundBlur => Some((u16::from(state.background_blur), 24)),
             _ => None,
         } {
             let track = value_track(&geometry, setting);
