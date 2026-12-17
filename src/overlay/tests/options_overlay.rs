@@ -131,16 +131,21 @@ fn custom_seconds_editor_aligns_with_hex_editor_arrow_gap() {
 }
 
 #[test]
-fn custom_editor_focus_matches_the_control_height() {
+fn focus_surrounds_the_label_and_both_buttons_for_every_setting() {
     let context = context(1280, 720);
-    let state = state();
-    for setting in [AccentColor, PlaybackControlsAutohide] {
-        let mut state = state.clone();
+    let mut state = state();
+    for &setting in SECTIONS.iter().flat_map(|(_, items)| *items) {
         state.selected_setting = setting;
-        let geometry = super::geometry(context, &state, &mut None);
+        let geometry = geometry(context, &state, &mut None);
         let focus = geometry.focus_rect(setting);
+        assert!(focus.left < geometry.line(0).left);
+        assert!(focus.right > geometry.arrow(setting, 1).right);
         let arrow = geometry.arrow(setting, -1);
-        assert_eq!((focus.top, focus.bottom), (arrow.top, arrow.bottom));
+        assert!(focus.top < arrow.top && focus.bottom > arrow.bottom);
+        assert_eq!(
+            focus.bottom - focus.top,
+            geometry.pitch - 2 * (geometry.pad / 2)
+        );
     }
 }
 
