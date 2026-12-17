@@ -113,3 +113,29 @@ fn text_timeline_collapses_dense_duplicate_layers() {
         Some(vec![String::from("Stable visible subtitle")])
     );
 }
+
+#[test]
+fn gap_stops_at_next_cue_even_with_overlaps_and_backward_seeks() {
+    let track = SubtitleTrack::from_cues(
+        parse_srt("1\n00:00:01,000 --> 00:00:04,000\nOne\n\n2\n00:00:02,000 --> 00:00:03,000\nTwo\n\n3\n00:00:07,000 --> 00:00:08,000\nThree\n").unwrap(),
+        None, "Gap test".into(),
+    );
+    for ms in [1000, 1999, 2000, 3000, 3999, 7000] {
+        assert_eq!(
+            track.text_gap_remaining(Duration::from_millis(ms)),
+            Duration::ZERO
+        );
+    }
+    assert_eq!(
+        track.text_gap_remaining(Duration::from_secs(8)),
+        Duration::MAX
+    );
+    assert_eq!(
+        track.text_gap_remaining(Duration::from_secs(4)),
+        Duration::from_secs(3)
+    );
+    assert_eq!(
+        track.text_gap_remaining(Duration::from_millis(6999)),
+        Duration::from_millis(1)
+    );
+}

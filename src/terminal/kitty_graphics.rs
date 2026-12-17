@@ -4,6 +4,7 @@ use std::{
     io::{self, Write},
     os::fd::{FromRawFd, RawFd},
     sync::atomic::{AtomicU64, Ordering},
+    time::{Duration, Instant},
 };
 
 use base64::Engine as _;
@@ -56,23 +57,58 @@ pub(crate) enum PixelFormat {
     Rgba = 32,
 }
 
-pub(crate) fn write_kitty_frame(
-    format: PixelFormat,
-    out: &mut impl Write,
-    placement: KittyFramePlacement,
-    frame: &[u8],
-    sequence: &mut Vec<u8>,
-) -> io::Result<()> {
-    // Avoid per-frame base64 work when the terminal can read this host's POSIX shm.
-    if shared_memory_preferred(out)
-        && let Ok(mut shared_frame) = SharedMemoryFrame::create(frame)
-    {
-        write_kitty_shared_memory_image(format, out, placement, shared_frame.name(), sequence)?;
-        shared_frame.relinquish();
-        return Ok(());
+// A terminal normally unlinks each name as soon as it opens the image.
+// Bound outstanding uploads even if the terminal ignores them entirely.
+const MAX_PENDING_UPLOADS: usize = 4;
+
+#[derive(Default)]
+pub(crate) struct KittyFrameWriter {
+    sequence: Vec<u8>,
+    pending: Vec<SharedMemoryFrame>,
+    retry_at: Option<Instant>,
+}
+
+impl KittyFrameWriter {
+    pub(crate) fn write_frame(
+        &mut self,
+        format: PixelFormat,
+        out: &mut impl Write,
+        placement: KittyFramePlacement,
+        frame: &[u8],
+    ) -> io::Result<()> {
+        if shared_memory_preferred(out)
+            && let Some(upload) = self.prepare_upload(frame, Instant::now())
+        {
+            write_kitty_shared_memory_image(
+                format,
+                out,
+                placement,
+                upload.name(),
+                &mut self.sequence,
+            )?;
+            self.pending.push(upload);
+            return Ok(());
+        }
+        write_kitty_direct_image(format, out, placement, frame, &mut self.sequence)
     }
 
-    write_kitty_direct_image(format, out, placement, frame, sequence)
+    fn prepare_upload(&mut self, frame: &[u8], now: Instant) -> Option<SharedMemoryFrame> {
+        if self.retry_at.is_some_and(|deadline| now < deadline) {
+            return None;
+        }
+        if self.pending.len() >= MAX_PENDING_UPLOADS {
+            self.pending.retain_mut(|upload| !upload.consumed());
+        }
+        if self.pending.len() < MAX_PENDING_UPLOADS
+            && let Ok(upload) = SharedMemoryFrame::create(frame)
+        {
+            self.retry_at = None;
+            return Some(upload);
+        }
+        // Avoid retrying a failed multi-megabyte write on every frame.
+        self.retry_at = Some(now + Duration::from_secs(1));
+        None
+    }
 }
 
 fn shared_memory_preferred(out: &mut impl Write) -> bool {
@@ -97,20 +133,15 @@ fn shared_memory_preferred(out: &mut impl Write) -> bool {
 // /dev/shm. A quiet graphics query lets us check unlinking without consuming
 // keyboard input or leaving a test image on screen.
 fn probe_shared_memory(out: &mut impl Write) -> io::Result<bool> {
-    use std::time::{Duration, Instant};
-    let probe = SharedMemoryFrame::create(&[0; 3])?;
+    let mut probe = SharedMemoryFrame::create(&[0; 3])?;
     let name = BASE64.encode(probe.name().to_bytes());
     let query = format!("\x1b_Ga=q,q=2,i={KITTY_IMAGE_ID},t=s,f=24,s=1,v=1;{name}\x1b\\");
     write_kitty_apc_bytes(out, query.as_bytes())?;
     out.flush()?;
     let deadline = Instant::now() + Duration::from_millis(50);
     loop {
-        let fd = unsafe { libc::shm_open(probe.name().as_ptr(), libc::O_RDONLY, 0) };
-        if fd < 0 {
-            return Ok(io::Error::last_os_error().kind() == io::ErrorKind::NotFound);
-        }
-        unsafe {
-            libc::close(fd);
+        if probe.consumed() {
+            return Ok(true);
         }
         if Instant::now() >= deadline {
             return Ok(false);
@@ -316,8 +347,16 @@ impl SharedMemoryFrame {
         &self.name
     }
 
-    fn relinquish(&mut self) {
-        self.owned = false;
+    fn consumed(&mut self) -> bool {
+        let fd = unsafe { libc::shm_open(self.name.as_ptr(), libc::O_RDONLY, 0) };
+        if fd >= 0 {
+            unsafe {
+                libc::close(fd);
+            }
+        } else if io::Error::last_os_error().kind() == io::ErrorKind::NotFound {
+            self.owned = false;
+        }
+        !self.owned
     }
 }
 

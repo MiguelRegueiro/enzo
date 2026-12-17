@@ -177,3 +177,65 @@ fn ignored_shared_memory_query_falls_back_and_removes_probe() {
     );
     assert_eq!(io::Error::last_os_error().kind(), io::ErrorKind::NotFound);
 }
+
+#[test]
+fn ignored_uploads_are_bounded_and_cleaned_up_on_drop() {
+    let Some(first) = shared_memory_frame_or_skip(&[0; 3]) else {
+        return;
+    };
+    let mut writer = KittyFrameWriter::default();
+    let now = Instant::now();
+    writer.pending.push(first);
+    for _ in 1..MAX_PENDING_UPLOADS {
+        let upload = writer.prepare_upload(&[1; 3], now).unwrap();
+        writer.pending.push(upload);
+    }
+    let names: Vec<_> = writer
+        .pending
+        .iter()
+        .map(|frame| frame.name().to_owned())
+        .collect();
+    for second in 0..100 {
+        assert!(
+            writer
+                .prepare_upload(&[2; 3], now + Duration::from_secs(second))
+                .is_none()
+        );
+    }
+    assert_eq!(writer.pending.len(), MAX_PENDING_UPLOADS);
+    // A slow consumer must still be able to open the oldest image.
+    assert_eq!(unsafe { libc::shm_unlink(names[0].as_ptr()) }, 0);
+    assert!(
+        writer
+            .prepare_upload(&[3; 3], now + Duration::from_millis(99500))
+            .is_none()
+    );
+    let next = writer
+        .prepare_upload(&[4; 3], now + Duration::from_secs(100))
+        .unwrap();
+    writer.pending.push(next);
+    assert_eq!(writer.pending.len(), MAX_PENDING_UPLOADS);
+    drop(writer);
+    for name in names {
+        assert_eq!(
+            unsafe { libc::shm_open(name.as_ptr(), libc::O_RDONLY, 0) },
+            -1
+        );
+        assert_eq!(io::Error::last_os_error().kind(), io::ErrorKind::NotFound);
+    }
+}
+
+#[test]
+fn consumed_uploads_keep_using_shared_memory() {
+    if shared_memory_frame_or_skip(&[0; 3]).is_none() {
+        return;
+    }
+    let mut writer = KittyFrameWriter::default();
+    let now = Instant::now();
+    for _ in 0..3 * MAX_PENDING_UPLOADS {
+        let upload = writer.prepare_upload(&[0; 3], now).unwrap();
+        assert_eq!(unsafe { libc::shm_unlink(upload.name().as_ptr()) }, 0);
+        writer.pending.push(upload);
+        assert!(writer.pending.len() <= MAX_PENDING_UPLOADS);
+    }
+}

@@ -84,8 +84,18 @@ impl SubtitleTrack {
         self.active_text(position).map(|state| state.lines.clone())
     }
 
-    pub(super) fn is_text_gap(&self, position: Duration) -> bool {
-        !self.has_bitmaps && self.active_text(position).is_none()
+    pub(super) fn text_gap_remaining(&self, position: Duration) -> Duration {
+        if self.has_bitmaps {
+            return Duration::ZERO;
+        }
+        // Compiled text states are sorted and non-overlapping, including
+        // tracks with simultaneous cues. The first unexpired one may be active.
+        let index = self
+            .text_timeline
+            .partition_point(|state| state.end <= position);
+        self.text_timeline
+            .get(index)
+            .map_or(Duration::MAX, |state| state.start.saturating_sub(position))
     }
 
     fn active_text(&self, position: Duration) -> Option<&SubtitleTextState> {

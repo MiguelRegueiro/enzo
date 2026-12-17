@@ -110,7 +110,11 @@ fn renderer_scales_bitmap_subtitle_into_video_viewport() {
         0,
     );
 
-    assert!(!renderer.can_skip_frame(&track, Duration::from_millis(1500)));
+    assert!(
+        renderer
+            .gap_remaining(&track, Duration::from_millis(1500))
+            .is_zero()
+    );
     assert_eq!(&frame[rgb_offset(8, 3, 3)..][..3], &[12, 34, 56]);
     assert_eq!(&frame[rgb_offset(8, 2, 2)..][..3], &[0, 0, 0]);
 }
