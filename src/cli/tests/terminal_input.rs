@@ -239,3 +239,11 @@ fn settings_tabs_accept_both_shift_tab_encodings() {
         );
     }
 }
+
+#[test]
+fn settings_space_ignores_key_repeats() {
+    let mut key = KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE);
+    assert_eq!(options_input(&key), Some(OptionsInput::Character(' ')));
+    key.kind = KeyEventKind::Repeat;
+    assert_eq!(options_input(&key), None);
+}

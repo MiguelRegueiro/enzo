@@ -33,9 +33,9 @@ fn parse_args_accepts_recently_watched_without_path() {
     assert!(!config.force);
     assert_eq!(config.force_media_title, None);
     assert_eq!(config.sub_file, None);
-    assert_eq!(config.volume_max, 100);
+    assert_eq!(config.preferences.volume_max, 100);
     assert!(config.resume_enabled);
-    assert!(config.autoplay_next);
+    assert!(config.preferences.autoplay_next);
     assert_eq!(config.accent_color, Config::default().accent_color);
     assert!(!config.clear_resume);
 }
@@ -43,10 +43,10 @@ fn parse_args_accepts_recently_watched_without_path() {
 #[test]
 fn parse_args_supports_volume_max_forms() {
     let separate = run_options(vec![OsString::from("--volume-max"), OsString::from("180")]);
-    assert_eq!(separate.volume_max, 180);
+    assert_eq!(separate.preferences.volume_max, 180);
 
     let joined = run_options(vec![OsString::from("--volume-max=250")]);
-    assert_eq!(joined.volume_max, 250);
+    assert_eq!(joined.preferences.volume_max, 250);
 }
 
 #[test]
@@ -68,9 +68,10 @@ fn config_values_supply_playback_defaults() {
         },
     );
 
-    assert_eq!(options.volume_max, 220);
+    assert!(!options.preferences.volume_overridden && !options.preferences.autoplay_overridden);
+    assert_eq!(options.preferences.volume_max, 220);
     assert!(!options.resume_enabled);
-    assert!(!options.autoplay_next);
+    assert!(!options.preferences.autoplay_next);
     assert_eq!(options.accent_color, [1, 2, 3]);
     assert_eq!(options.custom_accent_color, Some([4, 5, 6]));
     assert_eq!(options.ui_scale, 120);
@@ -100,9 +101,10 @@ fn command_line_values_override_config() {
         },
     );
 
-    assert_eq!(options.volume_max, 180);
+    assert!(options.preferences.volume_overridden && options.preferences.autoplay_overridden);
+    assert_eq!(options.preferences.volume_max, 180);
     assert!(options.resume_enabled);
-    assert!(options.autoplay_next);
+    assert!(options.preferences.autoplay_next);
 }
 
 #[test]
@@ -157,7 +159,7 @@ fn parse_args_supports_resume_controls() {
 fn parse_args_supports_autoplay_controls() {
     let config = run_options(vec![OsString::from("--no-autoplay-next")]);
 
-    assert!(!config.autoplay_next);
+    assert!(!config.preferences.autoplay_next);
     assert!(config.resume_enabled);
 
     let config = run_options_with_config(
@@ -167,7 +169,7 @@ fn parse_args_supports_autoplay_controls() {
             ..Config::default()
         },
     );
-    assert!(config.autoplay_next);
+    assert!(config.preferences.autoplay_next);
 }
 
 #[test]

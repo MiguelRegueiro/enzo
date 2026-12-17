@@ -77,6 +77,9 @@ pub(crate) fn wheel_key(kind: MouseEventKind, modifiers: KeyModifiers) -> Option
 }
 
 pub(crate) fn options_input(key: &KeyEvent) -> Option<OptionsInput> {
+    if key.code == KeyCode::Char(' ') && key.kind == KeyEventKind::Repeat {
+        return None;
+    }
     if playback_command_for_event(key) == PlaybackCommand::CloseTransientUi {
         return Some(OptionsInput::Close);
     }

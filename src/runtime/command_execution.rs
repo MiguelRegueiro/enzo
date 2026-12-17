@@ -25,8 +25,7 @@ pub(super) fn execute(options: Options) -> Result<()> {
 
     let playback_options = playback::PlaybackOptions {
         resume_enabled: options.resume_enabled,
-        autoplay_next: options.autoplay_next,
-        volume_max: options.volume_max,
+        preferences: options.preferences,
         accent_color: options.accent_color,
         custom_accent_color: options.custom_accent_color,
         ui_scale: options.ui_scale,

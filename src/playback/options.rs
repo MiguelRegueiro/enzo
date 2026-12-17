@@ -25,6 +25,7 @@ const ACCENTS: &[(&str, [u8; 3])] = &[
 const CUSTOM: usize = ACCENTS.len();
 
 pub(super) struct OptionsMenu {
+    pub(super) preferences: crate::config::PlaybackPreferences,
     pub(super) state: Option<OptionsMenuState>,
     pub(super) color: [u8; 3],
     pub(super) custom_color: Option<[u8; 3]>,
@@ -53,7 +54,23 @@ impl OptionsMenu {
         )
     }
 
-    pub(super) fn with_appearance(
+    pub(super) fn from_options(options: &super::PlaybackOptions) -> Self {
+        let mut menu = Self::with_appearance(
+            options.accent_color,
+            options.ui_scale,
+            options.panel_opacity,
+            options.background_blur,
+            options.playback_controls_autohide,
+            options.custom_playback_controls_autohide,
+            options.config_path.clone(),
+        );
+        menu.preferences = options.preferences;
+        menu.hardware_acceleration = options.hardware_acceleration;
+        menu.custom_color = options.custom_accent_color.or(menu.custom_color);
+        menu
+    }
+
+    fn with_appearance(
         color: [u8; 3],
         ui_scale: u8,
         panel_opacity: u8,
@@ -68,6 +85,11 @@ impl OptionsMenu {
             .unwrap_or(CUSTOM);
         Self {
             state: None,
+            preferences: crate::config::PlaybackPreferences::resolve(
+                &crate::config::Config::default(),
+                None,
+                None,
+            ),
             color,
             path,
             selected,
@@ -90,6 +112,7 @@ impl OptionsMenu {
             |[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"),
         );
         self.state = Some(OptionsMenuState {
+            preferences: self.preferences,
             position: self.selected + 1,
             count: ACCENTS.len() + 1,
             name: ACCENTS
@@ -161,7 +184,9 @@ impl OptionsMenu {
                         self.set_playback_controls_autohide(seconds);
                     }
                 }
-                OptionsSetting::PanelOpacity
+                OptionsSetting::AutoplayNext
+                | OptionsSetting::VolumeMax
+                | OptionsSetting::PanelOpacity
                 | OptionsSetting::BackgroundBlur
                 | OptionsSetting::Acceleration
                 | OptionsSetting::UiScale => {}
@@ -189,20 +214,7 @@ impl OptionsMenu {
             _ => None,
         };
         if let Some(target) = target {
-            if target == self.selected_setting {
-                return None;
-            }
-            if self.selected_setting == OptionsSetting::PlaybackControlsAutohide
-                && let Some(seconds) = state
-                    .seconds_editor
-                    .as_ref()
-                    .and_then(|editor| editor.text.parse::<u16>().ok())
-                    .filter(|seconds| (1..=9_999).contains(seconds))
-            {
-                self.set_playback_controls_autohide(seconds);
-            }
-            self.selected_setting = target;
-            self.open();
+            self.select_setting(target);
             return None;
         }
         if matches!(input, OptionsInput::Confirm)
@@ -340,6 +352,11 @@ impl OptionsMenu {
             {
                 self.cycle(direction)
             }
+            OptionsInput::Character(' ')
+                if self.selected_setting == OptionsSetting::AutoplayNext =>
+            {
+                self.action(OptionsAction::ToggleAutoplay);
+            }
             OptionsInput::Cycle(direction) => self.adjust_selected_setting(direction),
             OptionsInput::Confirm => self.state = None,
             _ => {}
@@ -355,6 +372,9 @@ impl OptionsMenu {
             OptionsAction::Section(direction) => {
                 self.input(OptionsInput::Section(direction));
             }
+            OptionsAction::ToggleAutoplay => self.set_autoplay(!self.preferences.autoplay_next),
+            OptionsAction::AdjustVolumeMax(step) => self.adjust_volume_max(step),
+            OptionsAction::SetVolumeMax(value) => self.set_volume_max(value),
             OptionsAction::Close => self.state = None,
             OptionsAction::CycleAccent(direction) => {
                 self.selected_setting = OptionsSetting::AccentColor;
@@ -442,12 +462,89 @@ impl OptionsMenu {
     fn adjust_selected_setting(&mut self, direction: i32) {
         match self.selected_setting {
             OptionsSetting::AccentColor => self.cycle(direction),
+            OptionsSetting::AutoplayNext => self.set_autoplay(direction > 0),
+            OptionsSetting::VolumeMax => self.adjust_volume_max(direction),
             OptionsSetting::PanelOpacity => self.adjust_opacity(direction),
             OptionsSetting::BackgroundBlur => self.adjust_blur(direction),
             OptionsSetting::PlaybackControlsAutohide => self.cycle_autohide(direction),
             OptionsSetting::UiScale => self.adjust_ui_scale(direction),
             OptionsSetting::Acceleration => self.cycle_acceleration(direction),
         }
+    }
+
+    fn select_setting(&mut self, target: OptionsSetting) {
+        if target == self.selected_setting {
+            return;
+        }
+        if self.selected_setting == OptionsSetting::PlaybackControlsAutohide
+            && let Some(seconds) = self
+                .state
+                .as_ref()
+                .and_then(|state| state.seconds_editor.as_ref())
+                .and_then(|editor| editor.text.parse::<u16>().ok())
+                .filter(|seconds| (1..=9_999).contains(seconds))
+        {
+            self.set_playback_controls_autohide(seconds);
+        }
+        self.selected_setting = target;
+        self.open();
+    }
+
+    fn set_autoplay(&mut self, enabled: bool) {
+        if self.preferences.autoplay_overridden {
+            return;
+        }
+        self.select_setting(OptionsSetting::AutoplayNext);
+        if enabled != self.preferences.autoplay_next
+            && self.save_preference(|path| crate::config::save_autoplay_next(path, enabled))
+        {
+            self.preferences.autoplay_next = enabled;
+        }
+        if let Some(state) = self.state.as_mut() {
+            state.preferences = self.preferences;
+        }
+    }
+
+    fn adjust_volume_max(&mut self, direction: i32) {
+        let value = (i32::from(self.preferences.volume_max) + direction * 10).clamp(
+            crate::config::MIN_VOLUME_MAX.into(),
+            crate::config::MAX_VOLUME_MAX.into(),
+        );
+        self.set_volume_max(value as u16);
+    }
+
+    fn set_volume_max(&mut self, value: u16) {
+        let value = value.clamp(crate::config::MIN_VOLUME_MAX, crate::config::MAX_VOLUME_MAX);
+        if self.preferences.volume_overridden {
+            return;
+        }
+        self.select_setting(OptionsSetting::VolumeMax);
+        if value != self.preferences.volume_max
+            && self.save_preference(|path| crate::config::save_volume_max(path, value))
+        {
+            self.preferences.volume_max = value;
+        }
+        if let Some(state) = self.state.as_mut() {
+            state.preferences = self.preferences;
+        }
+    }
+
+    fn save_preference(
+        &mut self,
+        save: impl FnOnce(&std::path::Path) -> anyhow::Result<()>,
+    ) -> bool {
+        let result = self
+            .path
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("config directory is unavailable"))
+            .and_then(save);
+        if let Some(state) = self.state.as_mut() {
+            state.error = result
+                .as_ref()
+                .err()
+                .map(|error| format!("Not saved: {error:#}"));
+        }
+        result.is_ok()
     }
 
     fn adjust_ui_scale(&mut self, direction: i32) {

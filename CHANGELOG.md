@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Settings now groups controls into Appearance, Playback, and Rendering tabs, with side-by-side labels and values. Click a tab or use `Tab` and `Shift+Tab` to switch sections.
 - Updated the desktop icon and project logo.
 - Renamed Options to Settings and moved its shortcut from `o` to `S`.
 - Reassigned `o` to open the XDG file chooser from the launcher or during playback.
@@ -27,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--no-resume` also disables history and thumbnail caching. `--clear-resume` clears both along with saved playback state.
 - The mouse wheel now moves the highlight between menu rows. In Settings, hold Shift while scrolling to adjust the highlighted value. Hovering over audio, subtitle, or playlist entries no longer moves the highlight.
 - Changed the default accent from red to blue (`#3b82f6`). Explicit `accent_color` settings still take precedence. Red remains available in Settings.
+- Settings now has Appearance, Playback, and Rendering tabs. You can adjust maximum volume and toggle autoplay in Playback.
 
 ### Fixed
 

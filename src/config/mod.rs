@@ -16,6 +16,25 @@ pub(crate) use {
 
 pub(crate) use config_definition::parse_hex_color;
 pub(crate) use config_saving::{
-    save_acceleration, save_accent_color, save_background_blur, save_panel_opacity,
-    save_playback_controls_autohide, save_ui_scale,
+    save_acceleration, save_accent_color, save_autoplay_next, save_background_blur,
+    save_panel_opacity, save_playback_controls_autohide, save_ui_scale, save_volume_max,
 };
+
+/// Effective playback settings, including explicit command-line overrides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PlaybackPreferences {
+    pub(crate) autoplay_next: bool,
+    pub(crate) volume_max: u16,
+    pub(crate) autoplay_overridden: bool,
+    pub(crate) volume_overridden: bool,
+}
+impl PlaybackPreferences {
+    pub(crate) fn resolve(config: &Config, autoplay: Option<bool>, volume: Option<u16>) -> Self {
+        Self {
+            autoplay_next: autoplay.unwrap_or(config.autoplay_next),
+            volume_max: volume.unwrap_or(config.volume_max),
+            autoplay_overridden: autoplay.is_some(),
+            volume_overridden: volume.is_some(),
+        }
+    }
+}

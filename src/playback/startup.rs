@@ -51,7 +51,7 @@ pub(crate) fn run(
         }
     };
     let mut playlist = Playlist::from_opened_path(path);
-    let mut carryover = PlaybackCarryover::new(options.volume_max);
+    let mut carryover = PlaybackCarryover::new(options.preferences.volume_max);
     let mut recover_paths = options.resume_enabled;
     let initial_path = playlist.current().to_path_buf();
     loop {
@@ -77,6 +77,7 @@ pub(crate) fn run(
             recover_paths = false;
         }
         carryover = result.carryover;
+        options.preferences = result.preferences;
         options.accent_color = result.accent_color;
         options.custom_accent_color = result.custom_accent_color;
         options.ui_scale = result.ui_scale;
@@ -91,9 +92,11 @@ pub(crate) fn run(
             }
             PlaybackOutcome::OpenFile(path) => Some(path),
             outcome => {
-                let Some(change) =
-                    next_playlist_change(outcome, playlist_controls, options.autoplay_next)
-                else {
+                let Some(change) = next_playlist_change(
+                    outcome,
+                    playlist_controls,
+                    options.preferences.autoplay_next,
+                ) else {
                     return Ok(());
                 };
                 let changed = match change {
@@ -109,6 +112,8 @@ pub(crate) fn run(
         let Some(path) = next_path else {
             return Ok(());
         };
+        carryover.volume_max = options.preferences.volume_max;
+        carryover.volume_percent = carryover.volume_percent.min(carryover.volume_max);
         playlist = Playlist::from_opened_path(path);
         recover_paths = options.resume_enabled;
     }
@@ -193,17 +198,7 @@ fn play_current(
             .take_error()
             .map(|_| PlaybackUi::status("RESUME STATE UNAVAILABLE", engine.started_at))
     };
-    let mut options_menu = OptionsMenu::with_appearance(
-        options.accent_color,
-        options.ui_scale,
-        options.panel_opacity,
-        options.background_blur,
-        options.playback_controls_autohide,
-        options.custom_playback_controls_autohide,
-        options.config_path.clone(),
-    );
-    options_menu.hardware_acceleration = options.hardware_acceleration;
-    options_menu.custom_color = options.custom_accent_color.or(options_menu.custom_color);
+    let options_menu = OptionsMenu::from_options(options);
     let ui = PlaybackUi::new(
         resolve_media_title(&path, force_media_title),
         media_info,

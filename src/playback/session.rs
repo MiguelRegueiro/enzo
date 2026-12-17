@@ -80,6 +80,7 @@ pub(super) enum PlaybackOutcome {
 pub(super) struct PlaybackSessionResult {
     pub(super) accent_color: [u8; 3],
     pub(super) ui_scale: u8,
+    pub(super) preferences: crate::config::PlaybackPreferences,
     pub(super) panel_opacity: u8,
     pub(super) background_blur: u8,
     pub(super) hardware_acceleration: crate::config::Acceleration,
@@ -196,6 +197,13 @@ impl<W: Write> PlaybackSession<'_, W> {
                 break outcome;
             }
 
+            let maximum = session.ui.options.preferences.volume_max;
+            if session.engine.volume_max != maximum {
+                session.engine.volume_max = maximum;
+                if session.engine.volume_percent > maximum {
+                    session.engine.adjust_volume(0);
+                }
+            }
             session.commit_keyboard_seek()?;
             session.mark_expired_ui_dirty();
 
@@ -207,6 +215,7 @@ impl<W: Write> PlaybackSession<'_, W> {
                 break PlaybackOutcome::Completed;
             }
         };
+        let preferences = session.ui.options.preferences;
         let accent_color = session.ui.options.color;
         let ui_scale = session.ui.options.ui_scale;
         let panel_opacity = session.ui.options.panel_opacity;
@@ -218,6 +227,7 @@ impl<W: Write> PlaybackSession<'_, W> {
             session.ui.options.custom_playback_controls_autohide;
         let carryover = session.finish(&playback_outcome)?;
         Ok(PlaybackSessionResult {
+            preferences,
             accent_color,
             ui_scale,
             panel_opacity,

@@ -167,7 +167,16 @@ fn normal_quit_and_close_save_valid_custom_color_drafts() {
 
 #[test]
 fn options_toggle_closes_from_every_setting() {
-    for (section, steps) in [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (2, 0)] {
+    for (section, steps) in [
+        (0, 0),
+        (0, 1),
+        (0, 2),
+        (0, 3),
+        (1, 0),
+        (1, 1),
+        (1, 2),
+        (2, 0),
+    ] {
         let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, None);
         menu.open();
         menu.input(OptionsInput::Section(section));
@@ -552,6 +561,7 @@ fn playback_controls_autohide_saves_presets_never_and_custom_seconds() {
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
     menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Navigate(-1));
     assert_eq!(
         menu.selected_setting,
         OptionsSetting::PlaybackControlsAutohide
@@ -596,6 +606,7 @@ fn autohide_custom_editor_keeps_quit_shortcuts_available() {
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
     menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Navigate(-1));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("17".into()));
     assert_eq!(
@@ -622,6 +633,7 @@ fn navigating_away_saves_a_valid_custom_autohide_draft() {
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
     menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Navigate(-1));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("42".into()));
     menu.input(OptionsInput::Section(-1));
@@ -644,6 +656,7 @@ fn remembered_custom_autohide_survives_presets_and_restart() {
     let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
     menu.open();
     menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Navigate(-1));
     menu.input(OptionsInput::Cycle(-1));
     menu.input(OptionsInput::Paste("42".into()));
     menu.input(OptionsInput::Confirm);
@@ -715,4 +728,77 @@ fn acceleration_does_not_change_when_saving_fails() {
         crate::config::Acceleration::Auto
     );
     assert!(menu.overlay_state().unwrap().error.is_some());
+}
+
+#[test]
+fn playback_preferences_save_independently_and_preserve_comments() {
+    let root = test_dir("playback-preferences");
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("config.toml");
+    std::fs::write(
+        &path,
+        "resume = false\nautoplay_next = true # next\nvolume_max = 100 # limit\n",
+    )
+    .unwrap();
+    let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
+    menu.open();
+    menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Cycle(-1));
+    assert!(!menu.overlay_state().unwrap().preferences.autoplay_next);
+    menu.input(OptionsInput::Navigate(1));
+    menu.input(OptionsInput::Cycle(1));
+    assert_eq!(menu.overlay_state().unwrap().preferences.volume_max, 110);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "resume = false\nautoplay_next = false # next\nvolume_max = 110 # limit\n"
+    );
+    menu.action(OptionsAction::ToggleAutoplay);
+    menu.action(OptionsAction::SetVolumeMax(1000));
+    menu.input(OptionsInput::Cycle(1));
+    let config = Config::load(Some(&path)).unwrap();
+    assert!(config.autoplay_next);
+    assert_eq!(config.volume_max, 1000);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn explicit_playback_flags_never_write_preferences() {
+    let root = test_dir("locked");
+    let path = root.join("config.toml");
+    let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
+    let flags =
+        crate::config::PlaybackPreferences::resolve(&Config::default(), Some(false), Some(230));
+    menu.preferences = flags;
+    menu.open();
+    menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Cycle(1));
+    menu.input(OptionsInput::Character(' '));
+    menu.action(OptionsAction::ToggleAutoplay);
+    menu.input(OptionsInput::Navigate(1));
+    menu.input(OptionsInput::Cycle(-1));
+    menu.action(OptionsAction::SetVolumeMax(100));
+    assert_eq!(menu.overlay_state().unwrap().preferences, flags);
+    assert!(!path.exists());
+}
+
+#[test]
+fn space_toggles_only_the_focused_switch_and_enter_still_closes() {
+    let root = test_dir("space-toggle");
+    let path = root.join("config.toml");
+    let mut menu = OptionsMenu::new(DEFAULT_ACCENT_COLOR, Some(path.clone()));
+    menu.open();
+    menu.input(OptionsInput::Section(1));
+    menu.input(OptionsInput::Character(' '));
+    assert!(!menu.overlay_state().unwrap().preferences.autoplay_next);
+    assert!(!Config::load(Some(&path)).unwrap().autoplay_next);
+    menu.input(OptionsInput::Navigate(1));
+    menu.input(OptionsInput::Character(' '));
+    assert!(!menu.preferences.autoplay_next);
+    menu.input(OptionsInput::Navigate(-1));
+    menu.input(OptionsInput::Character(' '));
+    assert!(menu.overlay_state().unwrap().preferences.autoplay_next);
+    menu.input(OptionsInput::Confirm);
+    assert!(menu.state.is_none());
+    assert!(Config::load(Some(&path)).unwrap().autoplay_next);
+    std::fs::remove_dir_all(root).unwrap();
 }

@@ -12,6 +12,11 @@ fn context(width: u32, height: u32) -> OverlayRenderContext {
 
 fn state() -> OptionsMenuState {
     OptionsMenuState {
+        preferences: crate::config::PlaybackPreferences::resolve(
+            &crate::config::Config::default(),
+            None,
+            None,
+        ),
         name: "Blue",
         position: 2,
         count: 7,
@@ -250,5 +255,35 @@ fn tabs_hit_the_same_position_across_sections() {
                 (i != j).then_some(OptionsAction::Section(j as i32 - i as i32))
             );
         }
+    }
+}
+
+#[test]
+fn playback_controls_respect_cli_overrides_and_slider_endpoints() {
+    let ctx = context(1280, 720);
+    let mut state = state();
+    state.selected_setting = VolumeMax;
+    let layout = geometry(ctx, &state, &mut None);
+    let track = value_track(&layout, VolumeMax);
+    let switch = layout.row(AutoplayNext);
+    for (p, action) in [
+        (
+            point((switch.left + switch.right) / 2, switch.top + 1),
+            OptionsAction::ToggleAutoplay,
+        ),
+        (
+            point(track.left, track.top + 1),
+            OptionsAction::SetVolumeMax(MIN_VOLUME_MAX),
+        ),
+        (
+            point(track.right - 1, track.top + 1),
+            OptionsAction::SetVolumeMax(MAX_VOLUME_MAX),
+        ),
+    ] {
+        assert_eq!(options_action(ctx, &state, p, None), Some(action));
+        let mut locked = state.clone();
+        locked.preferences.volume_overridden = true;
+        locked.preferences.autoplay_overridden = true;
+        assert_eq!(options_action(ctx, &locked, p, None), None);
     }
 }
