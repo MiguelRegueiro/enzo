@@ -28,7 +28,7 @@ pub(super) struct PlaybackView<W: Write> {
     pub(super) previous_image_id: Option<u32>,
     pub(super) frame_serial: u32,
     pub(super) have_frame: bool,
-    pub(super) video_only: bool,
+    pub(super) use_native_size: bool,
     pub(super) dirty: bool,
     pub(super) volume_redraw_at: Option<Instant>,
     pub(super) last_overlay_visible: bool,
@@ -63,7 +63,7 @@ impl<W: Write> PlaybackView<W> {
             previous_image_id: None,
             frame_serial: 0,
             have_frame: false,
-            video_only: false,
+            use_native_size: false,
             dirty: false,
             volume_redraw_at: None,
             last_overlay_visible: false,
@@ -76,7 +76,7 @@ impl<W: Write> PlaybackView<W> {
 
     pub(super) fn reset_presented_frame(&mut self) {
         self.have_frame = false;
-        self.video_only = false;
+        self.use_native_size = false;
         self.dirty = false;
         self.volume_redraw_at = None;
         // Keep the old image ID so the next upload retires it after drawing.
@@ -98,6 +98,7 @@ impl<W: Write> PlaybackView<W> {
         playback_position: Duration,
         overlay_state: &OverlayState,
         ui_scale: u8,
+        source: TargetFrame,
     ) -> io::Result<()> {
         if self.frame.len() != self.target.frame_len() {
             return Err(io::Error::new(
@@ -113,8 +114,10 @@ impl<W: Write> PlaybackView<W> {
         }
 
         let needs_overlay = overlay_state.needs_compositing();
-        self.video_only = !needs_overlay && (!subtitles_visible || subtitle_track.is_none());
-        let canvas = if self.video_only {
+        self.use_native_size = (!subtitles_visible || subtitle_track.is_none())
+            && !overlay_state.needs_full_canvas()
+            && (!needs_overlay || self.canvas.can_scale_info(source, ui_scale));
+        let canvas = if self.use_native_size {
             self.canvas.at_video_size(self.target)
         } else {
             self.canvas
@@ -160,7 +163,7 @@ impl<W: Write> PlaybackView<W> {
                         height: canvas.height,
                         terminal_cols: canvas.area.cols,
                         terminal_rows: canvas.area.rows,
-                        scale_percent: canvas.ui_scale_percent(ui_scale),
+                        scale_percent: self.canvas.scale_for_width(ui_scale, canvas.width),
                     },
                     overlay_state.clone(),
                 );
