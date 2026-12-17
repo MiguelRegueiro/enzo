@@ -66,7 +66,7 @@ Ready before display
     };
     let mut frame = vec![20_u8; (width * height * 3) as usize];
 
-    assert!(!renderer.can_skip_frame(&track, Duration::ZERO));
+    assert!(renderer.gap_remaining(&track, Duration::ZERO).is_zero());
     for _ in 0..100 {
         renderer.render(&mut frame, layout, &track, Duration::ZERO, 0);
         if !renderer.ready_overlays.is_empty() {
@@ -76,17 +76,28 @@ Ready before display
     }
     assert!(!renderer.ready_overlays.is_empty());
 
-    assert!(renderer.can_skip_frame(&track, Duration::ZERO));
-    assert!(!renderer.can_skip_frame(&track, Duration::from_secs(1)));
+    assert_eq!(
+        renderer.gap_remaining(&track, Duration::ZERO),
+        Duration::from_secs(1)
+    );
+    assert!(
+        renderer
+            .gap_remaining(&track, Duration::from_secs(1))
+            .is_zero()
+    );
     frame.fill(20);
     renderer.render(&mut frame, layout, &track, Duration::from_secs(1), 0);
 
     assert!(frame.iter().any(|&value| value > 220));
     let end = Duration::from_secs(2);
-    assert!(!renderer.can_skip_frame(&track, end));
+    assert!(renderer.gap_remaining(&track, end).is_zero());
     renderer.render(&mut frame, layout, &track, end, 0);
-    assert!(renderer.can_skip_frame(&track, end));
-    assert!(!renderer.can_skip_frame(&track, Duration::from_millis(1500)));
+    assert_eq!(renderer.gap_remaining(&track, end), Duration::MAX);
+    assert!(
+        renderer
+            .gap_remaining(&track, Duration::from_millis(1500))
+            .is_zero()
+    );
 }
 
 #[test]
@@ -266,4 +277,42 @@ fn renderer_coalesces_pending_requests_to_the_latest_cue() {
 
     let pending = data.pending.as_ref().expect("latest request should remain");
     assert_eq!(pending.key.lines, ["cue 9"]);
+}
+
+#[test]
+fn multiline_cues_keep_line_breaks_without_searching_for_a_newline_glyph() {
+    let Some(path) = FontSystem::discover()
+        .resolve_all(FontRole::Ui)
+        .next()
+        .map(Path::to_path_buf)
+    else {
+        return;
+    };
+    let Some(mut font) = FontRenderer::open_path(&path, 26) else {
+        return;
+    };
+    if !font.covers_text("First Second") {
+        return;
+    }
+    let mut worker = TextOverlayWorker {
+        font: Some(font),
+        fallback_paths: vec![path],
+        fallback_attempts: 0,
+    };
+    let key = TextOverlayRequestKey {
+        lines: vec!["First".into(), "Second".into()],
+        canvas_width: 1280,
+        canvas_height: 720,
+        bottom_reserve: 0,
+    };
+    let layout = worker.prepare_layout(&key);
+    assert_eq!(worker.fallback_attempts, 0);
+    assert_eq!(
+        layout
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>(),
+        ["First", "Second"]
+    );
 }

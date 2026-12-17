@@ -9,8 +9,8 @@ use crate::{
     overlay::{OverlayRenderContext, OverlayState, PlaybackOverlay},
     subtitle::{SubtitleLayout, SubtitleRenderer, SubtitleTrack},
     terminal::{
-        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, PixelFormat,
-        clear_screen_and_images, write_kitty_frame,
+        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, KittyFrameWriter, PixelFormat,
+        clear_screen_and_images,
     },
 };
 
@@ -20,7 +20,7 @@ pub(super) struct PlaybackView<W: Write> {
     pub(super) output: W,
     pub(super) target: TargetFrame,
     pub(super) canvas: CanvasFrame,
-    pub(super) sequence: Vec<u8>,
+    writer: KittyFrameWriter,
     pub(super) overlay: PlaybackOverlay,
     pub(super) subtitle_renderer: SubtitleRenderer,
     pub(super) frame: Vec<u8>,
@@ -55,7 +55,7 @@ impl<W: Write> PlaybackView<W> {
             output,
             target,
             canvas,
-            sequence: Vec::with_capacity(canvas.frame_len() + canvas.frame_len() / 2 + 4096),
+            writer: KittyFrameWriter::default(),
             overlay: PlaybackOverlay::new(fonts, accent_color, panel_opacity, background_blur),
             subtitle_renderer: SubtitleRenderer::new(fonts, subtitle_language),
             frame: vec![0_u8; target.frame_len()],
@@ -114,10 +114,18 @@ impl<W: Write> PlaybackView<W> {
         }
 
         let needs_overlay = overlay_state.needs_compositing();
-        self.use_native_size = (!subtitles_visible || subtitle_track.is_none())
+        let track = subtitle_track.filter(|_| subtitles_visible);
+        let gap = track.map_or(Duration::MAX, |track| {
+            self.subtitle_renderer
+                .gap_remaining(track, playback_position)
+        });
+        // Request display-sized decoding ahead of the next cue. During the
+        // resize debounce the terminal can still enlarge the existing frame.
+        let can_scale = !gap.is_zero()
             && !overlay_state.needs_full_canvas()
             && (!needs_overlay || self.canvas.can_scale_info(source, ui_scale));
-        let canvas = if self.use_native_size {
+        self.use_native_size = can_scale && gap > Duration::from_secs(1);
+        let canvas = if can_scale {
             self.canvas.at_video_size(self.target)
         } else {
             self.canvas
@@ -130,16 +138,15 @@ impl<W: Write> PlaybackView<W> {
             && self.target.width == canvas.width
             && self.target.height == canvas.height
             && !needs_overlay
-            && (!subtitles_visible
-                || subtitle_track.is_none_or(|track| {
-                    self.subtitle_renderer
-                        .can_skip_frame(track, playback_position)
-                })) {
+            && !gap.is_zero()
+        {
             &self.frame
         } else {
             let composed = &mut self.composited_frame[..canvas.frame_len()];
             copy_video_into_canvas(&self.frame, self.target, composed, canvas);
-            if subtitles_visible && let Some(subtitle_track) = subtitle_track {
+            if gap.is_zero()
+                && let Some(subtitle_track) = track
+            {
                 self.subtitle_renderer.render(
                     composed,
                     SubtitleLayout {
@@ -172,7 +179,7 @@ impl<W: Write> PlaybackView<W> {
             &*composed
         };
         let image_id = KITTY_IMAGE_IDS[(self.frame_serial as usize) % KITTY_IMAGE_IDS.len()];
-        write_kitty_frame(
+        self.writer.write_frame(
             PixelFormat::Rgb,
             &mut self.output,
             KittyFramePlacement {
@@ -185,7 +192,6 @@ impl<W: Write> PlaybackView<W> {
                 area: self.canvas.area,
             },
             pixels,
-            &mut self.sequence,
         )?;
         self.previous_image_id = Some(image_id);
         self.frame_serial = self.frame_serial.wrapping_add(1);

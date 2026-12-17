@@ -72,6 +72,8 @@ struct TextOverlayWorkerState {
 struct TextOverlayWorker {
     font: Option<FontRenderer>,
     fallback_paths: Vec<PathBuf>,
+    #[cfg(test)]
+    fallback_attempts: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -119,10 +121,14 @@ impl SubtitleRenderer {
         Self::with_font_paths(Vec::new())
     }
 
-    pub(crate) fn can_skip_frame(&self, track: &SubtitleTrack, position: Duration) -> bool {
+    pub(crate) fn gap_remaining(&self, track: &SubtitleTrack, position: Duration) -> Duration {
         // Process the first frame and cue transitions normally so prefetch
         // starts and the previous overlay is cleared before bypassing it.
-        self.prefetch_initialized && self.current_key.is_none() && track.is_text_gap(position)
+        if self.prefetch_initialized && self.current_key.is_none() {
+            track.text_gap_remaining(position)
+        } else {
+            Duration::ZERO
+        }
     }
 
     pub(crate) fn render(
@@ -291,6 +297,8 @@ fn text_overlay_worker(state: Arc<TextOverlayWorkerState>, fallback_paths: Vec<P
     let mut renderer = TextOverlayWorker {
         font,
         fallback_paths,
+        #[cfg(test)]
+        fallback_attempts: 0,
     };
     loop {
         let (request, speculative) = {
@@ -384,11 +392,17 @@ impl TextOverlayWorker {
             None
         };
         if let Some(font) = font.as_deref_mut() {
-            let text = key.lines.join("\n");
+            // Layout draws lines separately. Shaping a newline as a missing
+            // glyph would make every multiline cue search all fallback fonts.
+            let text = key.lines.join(" ");
             let mut loaded = font.fallback_count();
             for path in &self.fallback_paths {
                 if loaded >= MAX_SUBTITLE_FALLBACK_FONTS || font.covers_text(&text) {
                     break;
+                }
+                #[cfg(test)]
+                {
+                    self.fallback_attempts += 1;
                 }
                 loaded += font.add_fallback_path_for_text(path, &text) as usize;
             }

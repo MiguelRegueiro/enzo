@@ -12,8 +12,8 @@ use crate::{
     },
     resume::history,
     terminal::{
-        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, PixelFormat,
-        clear_screen_and_images, write_kitty_frame,
+        KITTY_IMAGE_IDS, KITTY_PLACEMENT_ID, KittyFramePlacement, KittyFrameWriter, PixelFormat,
+        clear_screen_and_images,
     },
 };
 use anyhow::Result;
@@ -60,7 +60,7 @@ pub(super) fn select_media(
     let mut last_draw = Instant::now();
     let mut cached = None;
     let mut previous = None;
-    let mut sequence = vec![];
+    let mut writer = KittyFrameWriter::default();
     clear_screen_and_images(&mut out)?;
     let path = loop {
         if crate::runtime::shutdown_requested() {
@@ -113,7 +113,7 @@ pub(super) fn select_media(
                 cached.as_ref(),
             );
             let image_id = KITTY_IMAGE_IDS[usize::from(previous == Some(KITTY_IMAGE_IDS[0]))];
-            write_kitty_frame(
+            writer.write_frame(
                 PixelFormat::Rgba,
                 &mut out,
                 KittyFramePlacement {
@@ -126,7 +126,6 @@ pub(super) fn select_media(
                     area: canvas.area,
                 },
                 &frame.pixels,
-                &mut sequence,
             )?;
             out.flush()?;
             cached = plain.then_some(frame);

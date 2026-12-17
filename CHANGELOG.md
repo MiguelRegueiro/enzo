@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reduced playback stutter and prevented flicker and stretching when resizing the terminal.
 - Fixed inaccurate colors in videos with color matrix or range metadata and reduced rendering work for videos with black bars.
 - Reduced playback stutter in Kitty, Ghostty, and Kwi, especially when enlarging videos.
+- Prevented unclaimed video frames from filling shared memory and slowing down later playback.
+- Reduced CPU usage for multiline subtitles and during long gaps between captions.
 
 ## [1.3.0] - 2026-10-09
 
